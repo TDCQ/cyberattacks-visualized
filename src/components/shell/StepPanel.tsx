@@ -8,13 +8,21 @@ type Props = {
   lang: 'zh' | 'en'
 }
 
+const stepTags = ['概念', '机制', '影响', '防御', '回顾']
+
 export function StepPanel({ lesson, step, stepIndex, objectivesDone, lang }: Props) {
+  const tag = stepTags[Math.min(stepIndex, stepTags.length - 1)]
   return (
     <aside className="shell-right">
       <div className="shell-step-block">
-        <p className="shell-step-count">
-          {lang === 'zh' ? '步骤' : 'Step'} {stepIndex + 1} / {lesson.steps.length}
-        </p>
+        <div className="shell-step-top">
+          <p className="shell-step-count">
+            {lang === 'zh'
+              ? `第 ${stepIndex + 1} 步，共 ${lesson.steps.length} 步`
+              : `Step ${stepIndex + 1} of ${lesson.steps.length}`}
+          </p>
+          <span className="shell-step-tag">{lang === 'zh' ? tag : 'Concept'}</span>
+        </div>
         <h2 className="shell-step-title">{step.title}</h2>
         {step.body.split('\n\n').map((para) => (
           <p key={para.slice(0, 24)} className="shell-step-body">

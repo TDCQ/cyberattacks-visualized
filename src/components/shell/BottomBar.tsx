@@ -1,5 +1,7 @@
 type Props = {
   lessonIndex: number
+  lessonTotal: number
+  lessonTitle: string
   durationMin: number
   stepCount: number
   stepIndex: number
@@ -12,6 +14,8 @@ type Props = {
 
 export function BottomBar({
   lessonIndex,
+  lessonTotal,
+  lessonTitle,
   durationMin,
   stepCount,
   stepIndex,
@@ -24,11 +28,15 @@ export function BottomBar({
   return (
     <footer className="shell-bottom">
       <div className="shell-bottom-meta">
-        <span>
-          课时 {lessonIndex}
+        <span className="shell-bottom-icon" aria-hidden>
+          ▤
         </span>
-        <span className="shell-dot">·</span>
-        <span>{durationMin} 分钟</span>
+        <div className="shell-bottom-text">
+          <span className="meta">
+            第 {lessonIndex} 课，共 {lessonTotal} 课 · ⏱ {durationMin} 分钟
+          </span>
+          <span className="title">{lessonTitle}</span>
+        </div>
       </div>
 
       <div className="shell-step-pills" role="tablist" aria-label="本课步骤">
@@ -48,10 +56,10 @@ export function BottomBar({
 
       <div className="shell-bottom-actions">
         <button type="button" className="shell-btn ghost" onClick={onPrev} disabled={!canPrev}>
-          上一步
+          ‹ 上一步
         </button>
         <button type="button" className="shell-btn primary" onClick={onNext}>
-          {nextLabel}
+          {nextLabel} ›
         </button>
       </div>
     </footer>

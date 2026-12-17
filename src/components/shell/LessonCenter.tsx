@@ -28,10 +28,9 @@ export function LessonCenter({ lesson, step, chapterLabel, lang }: Props) {
           </h1>
           <p className="shell-lesson-def">{lesson.definition}</p>
         </div>
-        <div className="shell-crumbs">
-          <span>教程</span>
-          <span>/</span>
-          <span>{chapterLabel}</span>
+        <div className="shell-crumbs" aria-label="面包屑导航">
+          <span className="shell-crumb">教程</span>
+          <span className="shell-crumb is-current">{chapterLabel}</span>
         </div>
       </div>
 
