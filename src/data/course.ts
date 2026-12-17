@@ -1,4 +1,6 @@
 import { chapters as attackChapters, defenseTips, type Attack, type VisualKind } from './attacks.ts'
+import type { ArchitectureBlock, CaseExample, CodeAnatomy, MechStage } from './lesson-depth-types.ts'
+import { getAttackDepth } from './depth/index.ts'
 
 export type LessonStep = {
   id: string
@@ -6,6 +8,10 @@ export type LessonStep = {
   body: string
   insight?: string
   visualFocus?: 'overview' | 'mechanism' | 'impact' | 'defend'
+  stages?: MechStage[]
+  examples?: CaseExample[]
+  architecture?: ArchitectureBlock
+  codeAnatomy?: CodeAnatomy
 }
 
 export type Lesson = {
@@ -93,13 +99,18 @@ const chapterZh: Record<string, { titleZh: string; indexLabel: string }> = {
 }
 
 function attackObjectives(attack: Attack): string[] {
-  return [
-    `${zhTitles[attack.id] ?? attack.title}是什么、为何危险`,
-    '攻击链路中的关键环节（概念级）',
-    '对业务与个人的典型影响',
+  const depth = getAttackDepth(attack.id)
+  const base = [
+    `${zhTitles[attack.id] ?? attack.title}的定义与历史语境`,
+    '机制阶段与信任边界（架构级）',
+    '公开案例的影响与教训',
+    '对业务与个人的典型影响面',
     '防御者应优先关注的信号与习惯',
-    '如何把本课要点映射到日常防护',
   ]
+  if (depth?.objectives?.length) {
+    return [...base.slice(0, 3), ...depth.objectives.slice(0, 2), base[4]]
+  }
+  return base
 }
 
 const zhTaglines: Record<string, string> = {
@@ -144,43 +155,88 @@ const zhTaglines: Record<string, string> = {
 function buildAttackSteps(attack: Attack): LessonStep[] {
   const zh = zhTitles[attack.id] ?? attack.title
   const zhLine = zhTaglines[attack.id] ?? attack.tagline
-  return [
+  const depth = getAttackDepth(attack.id)
+  if (!depth) {
+    throw new Error(`Missing undergraduate depth enrichment for attack: ${attack.id}`)
+  }
+
+  const steps: LessonStep[] = [
     {
       id: 'meet',
       title: `认识${zh}`,
-      body: `${zh}（${attack.title}）\n\n${zhLine}\n\n英文要点：${attack.tagline}`,
-      insight: `课程编号 #${attack.number}。只讲机制与影响，不提供可操作的攻击步骤。`,
+      body: `${zh}（${attack.title}）\n\n${zhLine}\n\n英文要点：${attack.tagline}\n\n本课按「溯源 → 阶段 → 架构 → 案例 → 结构示意 → 影响 → 防御」展开，供信息安全本科教学使用。`,
+      insight: `课程编号 #${attack.number}。只讲机制、架构与影响，不提供可操作的攻击步骤。`,
       visualFocus: 'overview',
     },
     {
-      id: 'mechanism',
-      title: '机制示意',
-      body: `把右侧/中央示意图当成因果地图：入口 → 作用 → 扩散或驻留。\n\n${attack.mechanism}\n\n（以上为概念级描述，不是操作步骤。）`,
-      insight: '能指出「哪里被骗/被滥用」，比记住黑话更重要。',
+      id: 'origin',
+      title: '溯源与语境',
+      body: depth.origin,
+      insight: '把名称放回技术史：分类是学习脚手架，现实事件常跨越多类模式。',
+      visualFocus: 'overview',
+    },
+    {
+      id: 'stages',
+      title: '机制阶段',
+      body: `下列阶段描述因果链上的概念节点，用于课堂讨论与默写提纲——不是操作手册。\n\n对照英文摘要：${attack.mechanism}`,
+      stages: depth.stages,
+      insight: '能按阶段指出「哪条信任边界被越过」，比背诵黑话更重要。',
       visualFocus: 'mechanism',
     },
     {
+      id: 'architecture',
+      title: '架构与信任边界',
+      body: '先辨认攻击方、受害方、防御方与资产，再沿边阅读「信任在何处被假设、又在何处被打破」。',
+      architecture: depth.architecture,
+      insight: '架构图回答「谁与谁交互」；阶段表回答「时间上怎样推进」。',
+      visualFocus: 'mechanism',
+    },
+    {
+      id: 'examples',
+      title: '公开案例',
+      body: '以下为公开报道与行业报告中的对照材料，聚焦影响与防御教训。',
+      examples: depth.examples,
+      insight: '案例用来校准「坏到什么程度」，不是用来复现。',
+      visualFocus: 'impact',
+    },
+  ]
+
+  if (depth.codeAnatomy) {
+    steps.push({
+      id: 'anatomy',
+      title: '结构示意',
+      body: '阅读消毒后的日志 / 配置 / 伪代码结构，理解防御者在产物里看什么字段与不变量。',
+      codeAnatomy: depth.codeAnatomy,
+      insight: '结构示意不可运行；若读起来像利用配方，说明越界了——本站不会提供那种内容。',
+      visualFocus: 'mechanism',
+    })
+  }
+
+  steps.push(
+    {
       id: 'impact',
       title: '影响面',
-      body: `一旦成功，常见后果包括：\n\n${attack.impact}\n\n影响常会叠加：停机、数据丢失、凭证失窃与后续横向移动可能同时发生。`,
-      insight: '评估风险时同时问：机密性、完整性、可用性各自会坏到什么程度？',
+      body: `${depth.impactDeep}\n\n要点回顾：${attack.impact}`,
+      insight: '同时用机密性、完整性、可用性追问：各坏到什么程度？是否连锁？',
       visualFocus: 'impact',
     },
     {
       id: 'defend',
       title: '防御洞见',
-      body: `防御者优先动作（习惯级，非工具菜谱）：\n\n${attack.defenderTip}`,
-      insight: '优先堵住「廉价成功」：身份加固、补丁、分段与可验证备份，通常比追逐单一技术更划算。',
+      body: `${depth.defendDeep}\n\n习惯级提示：${attack.defenderTip}`,
+      insight: '优先堵住廉价成功路径：身份、补丁、分段、可见性与可验证备份。',
       visualFocus: 'defend',
     },
     {
       id: 'recap',
       title: '要点回顾',
-      body: `请用自己的话回答三问：\n1. ${zh} 大致怎样发生？\n2. 坏在哪里（对业务/个人）？\n3. 本周能先加固哪一条习惯？\n\n能向同事讲清机制与影响，即完成本课——无需任何攻击细节。`,
+      body: `请用自己的话回答：\n1. ${zh} 的历史语境与定义是什么？\n2. 画出至少四个架构角色与一条被打破的信任边界。\n3. 举一个公开案例并说明其影响类型。\n4. 本周能先加固哪一条防御习惯？\n\n能向同学讲清机制阶段与架构，即完成本课。`,
       insight: '转述成功 = 学会；只会复读英文术语还不够。',
       visualFocus: 'overview',
     },
-  ]
+  )
+
+  return steps
 }
 
 function buildIntroLesson(): Lesson {
@@ -190,50 +246,87 @@ function buildIntroLesson(): Lesson {
     globalIndex: 1,
     title: 'What is a cyberattack?',
     titleZh: '什么是网络攻击？',
-    definition: '以未授权方式破坏、窃取或滥用系统与数据的企图——本课从防御视角看清常见模式。',
-    durationMin: 8,
+    definition:
+      '以未授权方式破坏、窃取或滥用系统与数据的企图——本课从防御视角建立本科级阅读框架：溯源、阶段、架构、案例与习惯。',
+    durationMin: 14,
     visual: 'intro',
     objectives: [
       '网络攻击与「正常故障」的区别',
+      '用机密性 / 完整性 / 可用性（CIA）描述影响',
       '常见攻击被如何归类（恶意软件、社工、网络、漏洞等）',
-      '机制 / 影响 / 防御习惯三层阅读法',
-      '本课程的地图：36 种常见模式',
+      '机制阶段 + 信任边界架构的阅读法',
+      '本课程地图：36 种常见模式 + 防御习惯',
       '为何只学概念、不学利用配方',
     ],
     steps: [
       {
         id: 'meet',
         title: '认识网络攻击',
-        body: '每次攻击都在争夺同一类东西：计算时间、数据、身份凭证与信任关系。攻击者用不同手段逼近这些目标；防守者则用分层控制抬高代价。',
+        body: '每次攻击都在争夺同一类东西：计算时间、数据、身份凭证与信任关系。攻击者用不同手段逼近这些目标；防守者则用分层控制抬高代价并缩短发现—恢复时间。\n\n本科视角：把「事件」同时读成技术失败与流程/信任失败，而不是只记恶意软件名字。',
         insight: 'Windows、macOS、Linux、云与移动端都会成为目标——模式往往跨平台复用。',
         visualFocus: 'overview',
       },
       {
+        id: 'origin',
+        title: '威胁演进简史',
+        body: '从早期自复制实验与邮件蠕虫，到犯罪产业化（勒索即服务、钓鱼套件）、再到供应链与云身份成为主战场——工具在变，争抢的资产类型相对稳定：会话、密钥、数据与可用性。\n\n公开事件（Morris、ILOVEYOU、WannaCry、SolarWinds 等）是对照「影响尺度」的教材，不是操作指南。',
+        insight: '历史帮助建立直觉：今天的「新」攻击常是旧模式在新信任边界上的重放。',
+        visualFocus: 'overview',
+        examples: [
+          { name: 'Morris Worm', year: '1988', summary: '早期蠕虫因扩散过快造成大规模中断，催生正式事件响应机制。' },
+          { name: 'WannaCry', year: '2017', summary: '蠕虫式勒索展示补丁窗口与平坦网络的代价。' },
+          { name: 'SolarWinds', year: '2020', summary: '供应链信任被滥用，说明「已签名更新」仍需检测与分段。' },
+        ],
+      },
+      {
         id: 'layers',
         title: '攻击落在哪一层',
-        body: '有的攻击落在程序（恶意软件），有的落在人（钓鱼与借口），有的落在链路（中间人、拒绝服务），有的落在软件弱点（注入、跨站）。同一事件常跨越多层。',
-        insight: '分类是学习脚手架，不是互斥的抽屉。',
+        body: '有的攻击落在程序（恶意软件），有的落在人（钓鱼与借口），有的落在链路（中间人、拒绝服务），有的落在软件弱点（注入、跨站），有的落在身份与供应链。同一事件常跨越多层——分类是地图图例，不是互斥抽屉。',
+        insight: '作业建议：给新闻事件同时打上 1–2 个类别标签并说明理由。',
         visualFocus: 'mechanism',
+        stages: [
+          { name: '资产与动因', detail: '攻击者要什么：钱、数据、停机、情报？' },
+          { name: '入口类别', detail: '邮件、暴露面、供应链、内部人员……只记类别。' },
+          { name: '信任边界', detail: '哪一个「本应可信」的假设被打破？' },
+          { name: '影响类型', detail: 'CIA 哪些受损？是否有连锁？' },
+          { name: '防御控制', detail: '预防、检测、响应、恢复各有什么杠杆？' },
+        ],
       },
       {
         id: 'read',
-        title: '三层阅读法',
-        body: '每一课按「机制 → 影响 → 防御洞见」展开。机制回答「大致怎样发生」，影响回答「坏在哪里」，洞见回答「先加固什么」。',
-        insight: '若某段文字开始像操作步骤，请立刻停下——本站刻意不含利用配方。',
+        title: '五段阅读法',
+        body: '本课程每一攻击课按：溯源 → 机制阶段 → 架构（信任边界）→ 公开案例 →（可选）结构示意 → 影响 → 防御习惯。\n\n机制回答「大致怎样发生」，架构回答「谁与谁」、案例回答「坏到什么量级」，洞见回答「先加固什么」。',
+        insight: '若某段文字开始像操作步骤或可复制利用，请立刻停下——本站刻意不含配方。',
         visualFocus: 'impact',
+        architecture: {
+          caption: '课程阅读框架中的角色',
+          nodes: [
+            { id: 'att', label: '攻击模式', role: 'attacker' },
+            { id: 'asset', label: '资产 / 数据', role: 'asset' },
+            { id: 'vic', label: '组织 / 用户', role: 'victim' },
+            { id: 'def', label: '控制与监测', role: 'defender' },
+            { id: 'tb', label: '信任边界', role: 'boundary' },
+          ],
+          edges: [
+            { from: 'att', to: 'tb', label: '试图越过' },
+            { from: 'tb', to: 'asset', label: '保护' },
+            { from: 'def', to: 'tb', label: '加固 / 监视' },
+            { from: 'att', to: 'vic', label: '影响' },
+          ],
+        },
       },
       {
         id: 'map',
         title: '课程地图',
-        body: '后续章节覆盖 Huntress 归纳的 36 种常见网络攻击类型，按恶意软件、社会工程、网络、漏洞利用与其他模式组织，最后以防御习惯收束。',
-        insight: '左侧目录显示章节进度；右侧清单跟踪本课目标；底部步骤条在课内前进。',
+        body: '后续章节覆盖 Huntress 归纳的 36 种常见网络攻击类型，按恶意软件、社会工程、网络、漏洞利用与其他模式组织，最后以防御习惯收束。左侧目录跟踪章节；右侧清单跟踪目标；底部步骤条在课内前进。',
+        insight: '建议学习顺序：先恶意软件与社工，再网络与漏洞，最后身份/供应链；也可按作业主题跳读。',
         visualFocus: 'overview',
       },
       {
         id: 'ethos',
-        title: '学习边界',
-        body: '内容用于安全意识与防御教育。我们描述原理与后果，不提供漏洞利用代码、命令序列或绕过指南。',
-        insight: '教育目标：更快识别风险叙事，并选择可落地的防护习惯。',
+        title: '学习边界与职业伦理',
+        body: '内容用于安全意识、防御工程与事件理解。我们描述原理、架构与后果，不提供漏洞利用代码、命令序列、绕过指南或武器化脚本。\n\n在实验课使用授权靶场时，仍应遵守学校与法律要求；把课堂技能默认用在防护、检测与响应岗位叙事中。',
+        insight: '教育目标：更快识别风险叙事，选择可落地的防护与检测习惯，并能向非技术同事讲清影响。',
         visualFocus: 'defend',
       },
     ],
@@ -247,32 +340,81 @@ function buildDefendLesson(startIndex: number): Lesson {
     globalIndex: startIndex,
     title: 'Defense habits',
     titleZh: '防御是一套习惯',
-    definition: '把前面学到的模式收束为可重复的防护栈：人、身份、补丁、可见性与韧性。',
-    durationMin: 10,
+    definition: '把 36 种模式收束为可重复的防护栈：人、身份、补丁、可见性与韧性——并会画对照架构。',
+    durationMin: 16,
     visual: 'defend',
-    objectives: defenseTips.map((t) => t.title),
+    objectives: [
+      ...defenseTips.map((t) => t.title),
+      '用架构图把控制映射回信任边界',
+      '写出本周可验证的一条改进',
+    ],
     steps: [
       {
         id: 'stack',
         title: '防御是堆栈',
-        body: '没有单一开关能挡住全部 36 种模式。有效防护是多层控制的组合：降低入口成功率，缩短发现时间，并保证出事仍可恢复。',
+        body: '没有单一开关能挡住全部 36 种模式。有效防护是多层控制的组合：降低入口成功率，缩短发现时间，并保证出事仍可恢复。把前面每课的「防御洞见」看成同一堆栈上的不同层，而不是互不相关的清单。',
         insight: 'Huntress 等从业者强调习惯与可见性，而不是口号。',
         visualFocus: 'overview',
+        architecture: {
+          caption: '防御堆栈与攻击面的对照',
+          nodes: [
+            { id: 'people', label: '人员与流程', role: 'defender' },
+            { id: 'id', label: '身份', role: 'defender' },
+            { id: 'patch', label: '补丁 / 配置', role: 'defender' },
+            { id: 'vis', label: '可见性', role: 'defender' },
+            { id: 'res', label: '韧性备份', role: 'defender' },
+            { id: 'tb', label: '综合信任边界', role: 'boundary' },
+            { id: 'att', label: '各类攻击模式', role: 'attacker' },
+          ],
+          edges: [
+            { from: 'att', to: 'tb', label: '廉价路径试探' },
+            { from: 'people', to: 'tb', label: '降低社工成功率' },
+            { from: 'id', to: 'tb', label: '提高凭证代价' },
+            { from: 'patch', to: 'tb', label: '缩小暴露面' },
+            { from: 'vis', to: 'tb', label: '缩短发现' },
+            { from: 'res', to: 'tb', label: '保证恢复' },
+          ],
+        },
       },
       ...defenseTips.map(
         (tip, i): LessonStep => ({
           id: tip.title.toLowerCase(),
           title: tip.title,
-          body: tip.body,
-          insight: i === 0 ? '从「人」开始：许多入侵仍靠紧迫感与信任骗过第一道关。' : undefined,
+          body:
+            tip.body +
+            (i === 4
+              ? '\n\n韧性不只是「有备份」，而是：离线/不可变、定期恢复演练、密钥与身份在恢复后轮换。'
+              : ''),
+          insight:
+            i === 0
+              ? '从「人」开始：许多入侵仍靠紧迫感与信任骗过第一道关。'
+              : i === 1
+                ? '身份层挡住填充、喷洒与会话偷窃的廉价成功。'
+                : i === 2
+                  ? '补丁与配置管理直接压缩蠕虫与漏洞利用窗口。'
+                  : i === 3
+                    ? '没有外送日志与端点信号，rootkit 与横向移动会变「安静」。'
+                    : '勒索与破坏类事件最终考的是恢复是否真实可演练。',
           visualFocus: i % 2 === 0 ? 'mechanism' : 'defend',
         }),
       ),
       {
+        id: 'examples',
+        title: '对照案例（防御视角）',
+        body: '用已学模式反着读事件：哪个习惯本可降损？把人员、身份、补丁、可见性与韧性逐条对照案例，写出「若早有控制 X，影响会从 Y 降到 Z」。',
+        examples: [
+          { name: 'WannaCry / 补丁窗口', year: '2017', summary: '暴露「补丁 + 分段」同时缺失时的蠕虫税。' },
+          { name: '大规模钓鱼与凭证复用', year: '多年', summary: '说明人员意识必须与 MFA / 密码管理器绑定才有牙齿。' },
+          { name: '供应链与可见性', year: '2020+', summary: '仅靠边界防火墙不够，需要检测到异常更新行为与身份异常。' },
+        ],
+        insight: '复盘句式：若我们早有 X 控制，影响会从 Y 降到 Z。',
+        visualFocus: 'impact',
+      },
+      {
         id: 'close',
         title: '继续练习',
-        body: '回到目录，挑一类你最陌生的攻击重走一遍。试着用自己的话画出机制图，并写下一条本周能落地的防护动作。',
-        insight: '复习比刷完更重要：能转述机制，才算真正学会。',
+        body: '回到目录，挑一类你最陌生的攻击重走「阶段 + 架构」两步。交作业时附：一张信任边界草图、一个公开案例影响摘要、一条本周可验证的防护动作（例如启用 MFA、检查备份恢复点、清理浏览器扩展）。',
+        insight: '复习比刷完更重要：能转述机制与架构，才算真正学会。',
         visualFocus: 'overview',
       },
     ],
@@ -288,7 +430,7 @@ function lessonFromAttack(attack: Attack, globalIndex: number): Lesson {
     title: attack.title,
     titleZh,
     definition: attack.tagline,
-    durationMin: 6,
+    durationMin: 12,
     visual: attack.visual,
     attackNumber: attack.number,
     objectives: attackObjectives(attack),
