@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { allAttackCount, chapters, pillars } from '../src/data/attacks.ts'
+import {
+  allLessons,
+  courseChapters,
+  getLesson,
+  totalLessonCount,
+  totalStepCount,
+} from '../src/data/course.ts'
 
 test('covers all 36 Huntress attack types', () => {
   assert.equal(allAttackCount(), 36)
@@ -39,5 +46,38 @@ test('content stays educational (no recipe keywords in mechanisms)', () => {
         assert.equal(re.test(blob), false, `${attack.id} matched ${re}`)
       }
     }
+  }
+})
+
+test('course shell has intro + 36 attacks + defend lessons', () => {
+  assert.ok(totalLessonCount() >= 38)
+  assert.ok(getLesson('what-is-cyberattack'))
+  assert.ok(getLesson('defense-habits'))
+  assert.ok(getLesson('viruses'))
+  assert.equal(
+    allLessons.filter((l) => l.attackNumber != null).length,
+    36,
+  )
+})
+
+test('each lesson has multiple schematic steps and learning objectives', () => {
+  assert.ok(totalStepCount() > 100)
+  for (const lesson of allLessons) {
+    assert.ok(lesson.steps.length >= 4, lesson.slug)
+    assert.ok(lesson.objectives.length >= 4, lesson.slug)
+    assert.ok(lesson.titleZh.length > 0, lesson.slug)
+    for (const step of lesson.steps) {
+      assert.ok(step.title.length > 1, `${lesson.slug}/${step.id}`)
+      assert.ok(step.body.length > 20, `${lesson.slug}/${step.id}`)
+    }
+  }
+})
+
+test('course chapters nest lessons with Chinese UI labels', () => {
+  assert.ok(courseChapters.length >= 7)
+  for (const ch of courseChapters) {
+    assert.ok(ch.titleZh.length > 0, ch.id)
+    assert.ok(ch.indexLabel.length >= 2, ch.id)
+    assert.ok(ch.lessons.length >= 1, ch.id)
   }
 })
