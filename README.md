@@ -1,12 +1,15 @@
-# Attack Patterns Visualized
+# Attack Patterns Visualized · 攻击模式可视化
 
-Interactive, educational walkthrough of the cyberattack categories covered in [Huntress — The 36 Most Common Cyberattacks](https://www.huntress.com/blog/most-common-cyberattacks).
+Interactive course shell inspired by OS Visualized’s multi-pane layout: top nav, course sidebar, schematic center, step panel, and bottom stepper.
+
+Content covers the cyberattack categories in [Huntress — The 36 Most Common Cyberattacks](https://www.huntress.com/blog/most-common-cyberattacks).
 
 High-level mechanisms and impacts only — defensive framing. No exploit recipes, payloads, commands, or actionable attack procedures.
 
 ## Run locally
 
 ```bash
+# From this app root (Origin: cyberattacks-visualized/; GitHub: repo root)
 npm install
 npm run dev
 ```
@@ -19,21 +22,26 @@ npm run build
 npm run preview
 ```
 
-## What’s covered
+## Shell regions
 
-| Chapter | Patterns |
+| Region | Role |
 | --- | --- |
-| Malware-based | Viruses, ransomware, trojans, spyware, adware, infostealers, bots/botnets, worms, keyloggers, rootkits |
-| Phishing & social engineering | Phishing, spear phishing, whaling, baiting, pretexting |
-| Network | DoS, DDoS, adversary-in-the-middle, IP spoofing, ARP spoofing, DNS spoofing |
-| Vulnerability exploitation | SQL injection, XSS, CSRF, clickjacking, session hijacking, zero-day |
-| Other patterns | Brute force, password spraying, credential stuffing, backdoors, cyber espionage, insider threats, data breaches, watering hole, supply chain |
+| Top nav | Brand, mode tabs（教程/练习场/练习/参考）, search, language, theme |
+| Left sidebar | Nested chapters, lesson progress, overall 进度 |
+| Center | Lesson title, definition, animated schematic |
+| Right panel | Step copy, 洞见 callout, 你将学到 checklist |
+| Bottom bar | 课时 meta, numbered step pills, 上一步/下一步 |
 
-Keyboard: `←` `→` and `Space` to step through a chapter.
+## Course tree
 
+| Chapter | Lessons |
+| --- | --- |
+| 01 基础 | What is a cyberattack? |
+| 02 恶意软件 | Viruses → rootkits (10) |
+| 03 社会工程 | Phishing → pretexting (5) |
+| 04 网络攻击 | DoS → DNS spoofing (6) |
+| 05 漏洞利用 | SQLi → zero-day (6) |
+| 06 其他模式 | Brute force → supply chain (9) |
+| 07 防御习惯 | Defense stack |
 
-## Source of truth & GitHub mirror
-
-- **Origin (canonical development):** `i-new-be-net/x-security-archive` → `cyberattacks-visualized/` on branch `cursor/cyberattacks-visualized-0abc` (and later confirmed release branches).
-- **GitHub (public/site mirror):** https://github.com/TDCQ/cyberattacks-visualized — this repository is the app **root** (not nested under a monorepo folder).
-- After each confirmed/versioned release on Origin, sync into this repo's `main` (see Project sync note).
+Keyboard: `←` `→` and `Space` to step; `Ctrl/Cmd+K` focuses search.
