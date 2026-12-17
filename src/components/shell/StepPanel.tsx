@@ -1,4 +1,10 @@
 import type { Lesson, LessonStep } from '../../data/course'
+import {
+  ArchitectureBlockView,
+  CodeAnatomyBlock,
+  ExamplesBlock,
+  StagesBlock,
+} from './TeachingBlocks'
 
 type Props = {
   lesson: Lesson
@@ -8,10 +14,27 @@ type Props = {
   lang: 'zh' | 'en'
 }
 
-const stepTags = ['概念', '机制', '影响', '防御', '回顾']
+const tagById: Record<string, { zh: string; en: string }> = {
+  meet: { zh: '概念', en: 'Concept' },
+  origin: { zh: '溯源', en: 'Origin' },
+  stages: { zh: '阶段', en: 'Stages' },
+  architecture: { zh: '架构', en: 'Architecture' },
+  examples: { zh: '案例', en: 'Cases' },
+  anatomy: { zh: '结构', en: 'Anatomy' },
+  mechanism: { zh: '机制', en: 'Mechanism' },
+  impact: { zh: '影响', en: 'Impact' },
+  defend: { zh: '防御', en: 'Defend' },
+  recap: { zh: '回顾', en: 'Recap' },
+  stack: { zh: '体系', en: 'Stack' },
+  layers: { zh: '分层', en: 'Layers' },
+  read: { zh: '读法', en: 'Reading' },
+  map: { zh: '地图', en: 'Map' },
+  ethos: { zh: '边界', en: 'Ethics' },
+  close: { zh: '练习', en: 'Practice' },
+}
 
 export function StepPanel({ lesson, step, stepIndex, objectivesDone, lang }: Props) {
-  const tag = stepTags[Math.min(stepIndex, stepTags.length - 1)]
+  const tag = tagById[step.id] ?? { zh: '概念', en: 'Concept' }
   return (
     <aside className="shell-right">
       <div className="shell-step-block">
@@ -21,14 +44,23 @@ export function StepPanel({ lesson, step, stepIndex, objectivesDone, lang }: Pro
               ? `第 ${stepIndex + 1} 步，共 ${lesson.steps.length} 步`
               : `Step ${stepIndex + 1} of ${lesson.steps.length}`}
           </p>
-          <span className="shell-step-tag">{lang === 'zh' ? tag : 'Concept'}</span>
+          <span className="shell-step-tag">{lang === 'zh' ? tag.zh : tag.en}</span>
         </div>
         <h2 className="shell-step-title">{step.title}</h2>
         {step.body.split('\n\n').map((para) => (
-          <p key={para.slice(0, 24)} className="shell-step-body">
+          <p key={para.slice(0, 48)} className="shell-step-body">
             {para}
           </p>
         ))}
+
+        {step.stages && step.stages.length > 0 ? <StagesBlock stages={step.stages} lang={lang} /> : null}
+        {step.examples && step.examples.length > 0 ? (
+          <ExamplesBlock examples={step.examples} lang={lang} />
+        ) : null}
+        {step.architecture ? (
+          <ArchitectureBlockView architecture={step.architecture} lang={lang} />
+        ) : null}
+        {step.codeAnatomy ? <CodeAnatomyBlock anatomy={step.codeAnatomy} lang={lang} /> : null}
 
         {step.insight && (
           <div className="shell-insight">
