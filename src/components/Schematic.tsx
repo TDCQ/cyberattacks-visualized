@@ -5,7 +5,10 @@ import type { VisualKind } from '../data/attacks'
 type Props = {
   kind: VisualKind
   title: string
+  focus?: 'overview' | 'mechanism' | 'impact' | 'defend'
+  variant?: 'course' | 'legacy'
 }
+
 
 function Node({
   x,
@@ -22,19 +25,19 @@ function Node({
 }) {
   const fill =
     tone === 'amber'
-      ? '#F0A04B'
+      ? 'var(--accent-amber)'
       : tone === 'rose'
-        ? '#EF6B7B'
+        ? 'var(--accent-rose)'
         : tone === 'muted'
-          ? '#6B8299'
-          : '#3ECFBF'
+          ? 'var(--schematic-muted)'
+          : 'var(--accent-teal)'
   return (
     <g transform={`translate(${x} ${y})`}>
       {pulse && (
         <circle r={28} fill={fill} opacity="0.15" style={{ animation: 'pulse-ring 2.4s ease-in-out infinite' }} />
       )}
-      <circle r={18} fill="#0B1220" stroke={fill} strokeWidth="2.5" />
-      <text textAnchor="middle" y={42} fill="#9AAFC4" fontSize="11" fontFamily="Sora, sans-serif">
+      <circle r={18} fill="var(--schematic-ink)" stroke={fill} strokeWidth="2.5" />
+      <text textAnchor="middle" y={42} fill="var(--schematic-muted)" fontSize="11" fontFamily="var(--font-body)">
         {label}
       </text>
     </g>
@@ -51,7 +54,13 @@ function PathLine({
   dashed?: boolean
 }) {
   const stroke =
-    tone === 'amber' ? '#F0A04B' : tone === 'rose' ? '#EF6B7B' : tone === 'muted' ? '#6B8299' : '#3ECFBF'
+    tone === 'amber'
+      ? 'var(--accent-amber)'
+      : tone === 'rose'
+        ? 'var(--accent-rose)'
+        : tone === 'muted'
+          ? 'var(--schematic-muted)'
+          : 'var(--accent-teal)'
   return (
     <path
       d={d}
@@ -66,7 +75,7 @@ function PathLine({
 }
 
 function Packet({ pathId, delay = 0, tone = 'teal' }: { pathId: string; delay?: number; tone?: 'teal' | 'amber' | 'rose' }) {
-  const fill = tone === 'amber' ? '#F0A04B' : tone === 'rose' ? '#EF6B7B' : '#3ECFBF'
+  const fill = tone === 'amber' ? 'var(--accent-amber)' : tone === 'rose' ? 'var(--accent-rose)' : 'var(--accent-teal)'
   return (
     <circle r={5} fill={fill}>
       <animateMotion dur="2.4s" begin={`${delay}s`} repeatCount="indefinite" rotate="auto">
@@ -76,15 +85,23 @@ function Packet({ pathId, delay = 0, tone = 'teal' }: { pathId: string; delay?: 
   )
 }
 
-function Frame({ children, caption }: { children: ReactNode; caption: string }) {
+function Frame({
+  children,
+  caption,
+  focus = 'overview',
+}: {
+  children: ReactNode
+  caption: string
+  focus?: 'overview' | 'mechanism' | 'impact' | 'defend'
+}) {
   return (
-    <div className="schematic-shell flex flex-col">
-      <div className="flex-1 flex items-center justify-center p-4 md:p-6">
-        <svg viewBox="0 0 560 300" className="w-full h-auto max-h-[360px]" role="img" aria-label={caption}>
+    <div className={`schematic-shell flex flex-col focus-${focus}`}>
+      <div className="flex-1 flex items-center justify-center p-3 md:p-5">
+        <svg viewBox="0 0 560 300" className="w-full h-auto max-h-[420px]" role="img" aria-label={caption}>
           {children}
         </svg>
       </div>
-      <p className="px-5 pb-4 text-xs md:text-sm text-[var(--muted)] text-center">{caption}</p>
+      <p className="schematic-caption">{caption}</p>
     </div>
   )
 }
@@ -106,14 +123,14 @@ function MalwareFamily({ kind }: { kind: VisualKind }) {
   if (kind === 'ransomware') {
     return (
       <Frame caption={captions.ransomware!}>
-        <rect x={60} y={70} width={160} height={140} rx="16" fill="#132033" stroke="#3ECFBF" strokeWidth="2" />
-        <text x={140} y={145} textAnchor="middle" fill="#E8EEF7" fontSize="14" fontFamily="Sora, sans-serif">
+        <rect x={60} y={70} width={160} height={140} rx="16" fill="var(--schematic-panel)" stroke="var(--accent-teal)" strokeWidth="2" />
+        <text x={140} y={145} textAnchor="middle" fill="var(--schematic-text)" fontSize="14" fontFamily="var(--font-body)">
           Your files
         </text>
         <motion.g initial={{ opacity: 0.2 }} animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 2.2, repeat: Infinity }}>
-          <rect x={320} y={70} width={160} height={140} rx="16" fill="#1a1220" stroke="#EF6B7B" strokeWidth="2" />
-          <path d="M380 120v20h40v40H360v-40h12v-12a20 20 0 1140 0" fill="none" stroke="#F0A04B" strokeWidth="3" />
-          <text x={400} y={195} textAnchor="middle" fill="#EF6B7B" fontSize="12" fontFamily="Sora, sans-serif">
+          <rect x={320} y={70} width={160} height={140} rx="16" fill="var(--schematic-panel)" stroke="var(--accent-rose)" strokeWidth="2" />
+          <path d="M380 120v20h40v40H360v-40h12v-12a20 20 0 1140 0" fill="none" stroke="var(--accent-amber)" strokeWidth="3" />
+          <text x={400} y={195} textAnchor="middle" fill="var(--accent-rose)" fontSize="12" fontFamily="var(--font-body)">
             Locked
           </text>
         </motion.g>
@@ -125,8 +142,8 @@ function MalwareFamily({ kind }: { kind: VisualKind }) {
   if (kind === 'trojan') {
     return (
       <Frame caption={captions.trojan!}>
-        <rect x={90} y={60} width={180} height={180} rx="18" fill="#132033" stroke="#F0A04B" strokeWidth="2" />
-        <text x={180} y={150} textAnchor="middle" fill="#E8EEF7" fontSize="15" fontFamily="Sora, sans-serif">
+        <rect x={90} y={60} width={180} height={180} rx="18" fill="var(--schematic-panel)" stroke="var(--accent-amber)" strokeWidth="2" />
+        <text x={180} y={150} textAnchor="middle" fill="var(--schematic-text)" fontSize="15" fontFamily="var(--font-body)">
           “Useful app”
         </text>
         <motion.rect
@@ -135,12 +152,12 @@ function MalwareFamily({ kind }: { kind: VisualKind }) {
           width={120}
           height={100}
           rx="14"
-          fill="#EF6B7B"
+          fill="var(--accent-rose)"
           initial={{ scale: 0.8, opacity: 0.5 }}
           animate={{ scale: [0.9, 1.05, 0.9], opacity: [0.6, 1, 0.6] }}
           transition={{ duration: 2, repeat: Infinity }}
         />
-        <text x={390} y={155} textAnchor="middle" fill="#0B1220" fontSize="13" fontWeight="700" fontFamily="Sora, sans-serif">
+        <text x={390} y={155} textAnchor="middle" fill="var(--schematic-ink)" fontSize="13" fontWeight="700" fontFamily="var(--font-body)">
           Hidden
         </text>
         <PathLine d="M280 150 H320" tone="amber" dashed />
@@ -181,8 +198,8 @@ function MalwareFamily({ kind }: { kind: VisualKind }) {
   if (kind === 'rootkit') {
     return (
       <Frame caption={captions.rootkit!}>
-        <rect x={80} y={50} width={400} height={200} rx="18" fill="#132033" stroke="#3ECFBF" strokeWidth="2" />
-        <text x={280} y={90} textAnchor="middle" fill="#9AAFC4" fontSize="13" fontFamily="Sora, sans-serif">
+        <rect x={80} y={50} width={400} height={200} rx="18" fill="var(--schematic-panel)" stroke="var(--accent-teal)" strokeWidth="2" />
+        <text x={280} y={90} textAnchor="middle" fill="var(--schematic-muted)" fontSize="13" fontFamily="var(--font-body)">
           What admins normally see
         </text>
         <Node x={180} y={160} label="Apps" tone="teal" />
@@ -190,7 +207,7 @@ function MalwareFamily({ kind }: { kind: VisualKind }) {
         <g opacity="0.35" style={{ animation: 'blink-warn 2s ease-in-out infinite' }}>
           <Node x={400} y={160} label="Hidden" tone="rose" />
         </g>
-        <text x={280} y={235} textAnchor="middle" fill="#EF6B7B" fontSize="12" fontFamily="Sora, sans-serif">
+        <text x={280} y={235} textAnchor="middle" fill="var(--accent-rose)" fontSize="12" fontFamily="var(--font-body)">
           Camouflage layer
         </text>
       </Frame>
@@ -238,11 +255,11 @@ function SocialFamily({ kind }: { kind: VisualKind }) {
           width={160}
           height={100}
           rx="12"
-          fill="#F0A04B"
+          fill="var(--accent-amber)"
           animate={{ y: [90, 82, 90] }}
           transition={{ duration: 2.4, repeat: Infinity }}
         />
-        <text x={280} y={145} textAnchor="middle" fill="#0B1220" fontSize="14" fontWeight="700" fontFamily="Sora, sans-serif">
+        <text x={280} y={145} textAnchor="middle" fill="var(--schematic-ink)" fontSize="14" fontWeight="700" fontFamily="var(--font-body)">
           Tempting offer
         </text>
         <Node x={280} y={240} label="Victim device" tone="rose" />
@@ -258,7 +275,7 @@ function SocialFamily({ kind }: { kind: VisualKind }) {
       <Node x={460} y={150} label="Lookalike" tone="muted" />
       <PathLine d="M120 140 C180 100 220 90 255 85" tone="rose" dashed />
       <PathLine d="M305 90 C360 100 400 120 435 140" tone="amber" dashed />
-      <text x={280} y={210} textAnchor="middle" fill="#9AAFC4" fontSize="12" fontFamily="Sora, sans-serif">
+      <text x={280} y={210} textAnchor="middle" fill="var(--schematic-muted)" fontSize="12" fontFamily="var(--font-body)">
         {kind === 'pretext' ? 'Fabricated scenario' : 'Impersonation + urgency'}
       </text>
     </Frame>
@@ -279,8 +296,8 @@ function NetworkFamily({ kind }: { kind: VisualKind }) {
         ) : (
           <Node x={100} y={150} label="Source" tone="rose" pulse />
         )}
-        <rect x={360} y={90} width={140} height={120} rx="16" fill="#132033" stroke="#3ECFBF" strokeWidth="2" />
-        <text x={430} y={155} textAnchor="middle" fill="#E8EEF7" fontSize="14" fontFamily="Sora, sans-serif">
+        <rect x={360} y={90} width={140} height={120} rx="16" fill="var(--schematic-panel)" stroke="var(--accent-teal)" strokeWidth="2" />
+        <text x={430} y={155} textAnchor="middle" fill="var(--schematic-text)" fontSize="14" fontFamily="var(--font-body)">
           Service
         </text>
         {[0, 1, 2, 3, 4].map((i) => (
@@ -289,7 +306,7 @@ function NetworkFamily({ kind }: { kind: VisualKind }) {
             cx={many ? 160 : 180}
             cy={60}
             r={4}
-            fill="#EF6B7B"
+            fill="var(--accent-rose)"
             style={{ animation: `flood 1.6s ${i * 0.25}s linear infinite` }}
           />
         ))}
@@ -362,8 +379,8 @@ function VulnFamily({ kind }: { kind: VisualKind }) {
   if (kind === 'clickjack') {
     return (
       <Frame caption={captions.clickjack!}>
-        <rect x={120} y={70} width={320} height={160} rx="16" fill="#132033" stroke="#3ECFBF" strokeWidth="2" />
-        <text x={280} y={130} textAnchor="middle" fill="#E8EEF7" fontSize="14" fontFamily="Sora, sans-serif">
+        <rect x={120} y={70} width={320} height={160} rx="16" fill="var(--schematic-panel)" stroke="var(--accent-teal)" strokeWidth="2" />
+        <text x={280} y={130} textAnchor="middle" fill="var(--schematic-text)" fontSize="14" fontFamily="var(--font-body)">
           What you think you click
         </text>
         <motion.rect
@@ -373,11 +390,11 @@ function VulnFamily({ kind }: { kind: VisualKind }) {
           height={48}
           rx="10"
           fill="rgba(239,107,123,0.35)"
-          stroke="#EF6B7B"
+          stroke="var(--accent-rose)"
           animate={{ opacity: [0.35, 0.85, 0.35] }}
           transition={{ duration: 2, repeat: Infinity }}
         />
-        <text x={280} y={180} textAnchor="middle" fill="#EF6B7B" fontSize="12" fontFamily="Sora, sans-serif">
+        <text x={280} y={180} textAnchor="middle" fill="var(--accent-rose)" fontSize="12" fontFamily="var(--font-body)">
           Hidden control
         </text>
       </Frame>
@@ -387,13 +404,13 @@ function VulnFamily({ kind }: { kind: VisualKind }) {
   if (kind === 'zeroday') {
     return (
       <Frame caption={captions.zeroday!}>
-        <rect x={80} y={80} width={200} height={140} rx="16" fill="#132033" stroke="#6B8299" strokeWidth="2" strokeDasharray="6 6" />
-        <text x={180} y={155} textAnchor="middle" fill="#9AAFC4" fontSize="13" fontFamily="Sora, sans-serif">
+        <rect x={80} y={80} width={200} height={140} rx="16" fill="var(--schematic-panel)" stroke="var(--schematic-muted)" strokeWidth="2" strokeDasharray="6 6" />
+        <text x={180} y={155} textAnchor="middle" fill="var(--schematic-muted)" fontSize="13" fontFamily="var(--font-body)">
           Unknown flaw
         </text>
         <Node x={400} y={150} label="Exploit window" tone="rose" pulse />
         <PathLine d="M290 150 H375" tone="rose" dashed />
-        <text x={280} y={260} textAnchor="middle" fill="#F0A04B" fontSize="12" fontFamily="Sora, sans-serif">
+        <text x={280} y={260} textAnchor="middle" fill="var(--accent-amber)" fontSize="12" fontFamily="var(--font-body)">
           Zero days of patch time
         </text>
       </Frame>
@@ -418,7 +435,7 @@ function OtherFamily({ kind }: { kind: VisualKind }) {
     return (
       <Frame caption={label}>
         <Node x={120} y={150} label="Attacker" tone="rose" pulse />
-        <rect x={240} y={70} width={220} height={160} rx="16" fill="#132033" stroke="#F0A04B" strokeWidth="2" />
+        <rect x={240} y={70} width={220} height={160} rx="16" fill="var(--schematic-panel)" stroke="var(--accent-amber)" strokeWidth="2" />
         {[0, 1, 2, 3].map((i) => (
           <motion.rect
             key={i}
@@ -427,7 +444,7 @@ function OtherFamily({ kind }: { kind: VisualKind }) {
             width={160}
             height={18}
             rx="4"
-            fill={i === 2 ? '#3ECFBF' : '#1a2740'}
+            fill={i === 2 ? 'var(--accent-teal)' : 'var(--schematic-ink)'}
             animate={i === 2 ? { opacity: [0.5, 1, 0.5] } : undefined}
             transition={{ duration: 1.6, repeat: Infinity }}
           />
@@ -458,8 +475,8 @@ function OtherFamily({ kind }: { kind: VisualKind }) {
   if (kind === 'insider') {
     return (
       <Frame caption="Authorized access is misused — on purpose or by accident.">
-        <rect x={80} y={60} width={400} height={180} rx="18" fill="#132033" stroke="#3ECFBF" strokeWidth="2" />
-        <text x={280} y={100} textAnchor="middle" fill="#9AAFC4" fontSize="13" fontFamily="Sora, sans-serif">
+        <rect x={80} y={60} width={400} height={180} rx="18" fill="var(--schematic-panel)" stroke="var(--accent-teal)" strokeWidth="2" />
+        <text x={280} y={100} textAnchor="middle" fill="var(--schematic-muted)" fontSize="13" fontFamily="var(--font-body)">
           Inside the perimeter
         </text>
         <Node x={200} y={170} label="Trusted user" tone="amber" />
@@ -492,8 +509,8 @@ function OtherFamily({ kind }: { kind: VisualKind }) {
           : 'A hidden entrance bypasses normal authentication.'
       }
     >
-      <rect x={160} y={70} width={240} height={160} rx="16" fill="#132033" stroke="#3ECFBF" strokeWidth="2" />
-      <text x={280} y={120} textAnchor="middle" fill="#E8EEF7" fontSize="14" fontFamily="Sora, sans-serif">
+      <rect x={160} y={70} width={240} height={160} rx="16" fill="var(--schematic-panel)" stroke="var(--accent-teal)" strokeWidth="2" />
+      <text x={280} y={120} textAnchor="middle" fill="var(--schematic-text)" fontSize="14" fontFamily="var(--font-body)">
         Front door
       </text>
       <Node x={100} y={220} label="Hidden path" tone="rose" pulse />
@@ -504,7 +521,7 @@ function OtherFamily({ kind }: { kind: VisualKind }) {
   )
 }
 
-export function Schematic({ kind, title }: Props) {
+export function Schematic({ kind, title, focus = 'overview', variant = 'course' }: Props) {
   const malware: VisualKind[] = [
     'virus',
     'ransomware',
@@ -530,7 +547,8 @@ export function Schematic({ kind, title }: Props) {
 
   return (
     <motion.div
-      key={title + kind}
+      key={title + kind + focus + variant}
+      className={`schematic-wrap schematic-${variant} schematic-focus-${focus}`}
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35 }}
