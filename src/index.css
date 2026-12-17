@@ -777,6 +777,224 @@ input {
   line-height: 1.55;
 }
 
+
+.shell-block-note {
+  margin: 0.5rem 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.shell-stages {
+  list-style: none;
+  margin: 0.35rem 0 0.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.shell-stages > li {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr;
+  gap: 0.55rem;
+  align-items: start;
+}
+
+.shell-stage-num {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.4rem;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+}
+
+.shell-stage-name {
+  margin: 0 0 0.15rem;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.shell-stage-detail {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 82%, var(--muted));
+}
+
+.shell-examples {
+  list-style: none;
+  margin: 0.35rem 0 0.25rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.shell-example-name {
+  margin: 0 0 0.2rem;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: baseline;
+}
+
+.shell-example-year {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 65%, transparent);
+}
+
+.shell-example-summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 82%, var(--muted));
+}
+
+.shell-arch {
+  margin: 0.45rem 0 0.35rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 70%, var(--bg-panel));
+}
+
+.shell-arch-caption {
+  margin: 0 0 0.55rem;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.shell-arch-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.shell-arch-node {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.35rem 0.5rem;
+  min-width: 5.5rem;
+  background: var(--bg-panel);
+}
+
+.shell-arch-role {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.1rem;
+}
+
+.shell-arch-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.shell-arch-node.role-attacker {
+  border-color: color-mix(in srgb, #c45c4a 45%, var(--line));
+  background: color-mix(in srgb, #c45c4a 10%, var(--bg-panel));
+}
+.shell-arch-node.role-victim {
+  border-color: color-mix(in srgb, #c9a227 45%, var(--line));
+  background: color-mix(in srgb, #c9a227 10%, var(--bg-panel));
+}
+.shell-arch-node.role-defender {
+  border-color: color-mix(in srgb, #3a9b7a 45%, var(--line));
+  background: color-mix(in srgb, #3a9b7a 10%, var(--bg-panel));
+}
+.shell-arch-node.role-boundary {
+  border-style: dashed;
+}
+.shell-arch-node.role-asset {
+  border-color: color-mix(in srgb, #4a7cc4 45%, var(--line));
+  background: color-mix(in srgb, #4a7cc4 10%, var(--bg-panel));
+}
+.shell-arch-node.role-infra {
+  border-color: color-mix(in srgb, #7a6f9b 45%, var(--line));
+}
+
+.shell-arch-edges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.shell-arch-edges li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.shell-arch-arrow {
+  color: var(--muted);
+}
+
+.shell-arch-edge-label {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.shell-arch-edge-label::before {
+  content: '· ';
+}
+
+.shell-code {
+  margin: 0.45rem 0 0.25rem;
+  padding: 0;
+}
+
+.shell-code-caption {
+  margin: 0 0 0.35rem;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.shell-code-pre {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #1a1f2a;
+  color: #e8eef7;
+  overflow: auto;
+  font-size: 11.5px;
+  line-height: 1.45;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+[data-theme='light'] .shell-code-pre {
+  background: #1e2430;
+}
+
+.shell-code-notes {
+  margin: 0.4rem 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 82%, var(--muted));
+}
+
 .shell-objectives {
   border: 1px solid var(--line);
   border-radius: 16px;
