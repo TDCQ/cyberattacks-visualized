@@ -8,6 +8,7 @@ import {
   totalLessonCount,
   totalStepCount,
 } from '../src/data/course.ts'
+import { allDepthIds, getAttackDepth } from '../src/data/depth/index.ts'
 
 test('covers all 36 Huntress attack types', () => {
   assert.equal(allAttackCount(), 36)
@@ -61,7 +62,7 @@ test('course shell has intro + 36 attacks + defend lessons', () => {
 })
 
 test('each lesson has multiple schematic steps and learning objectives', () => {
-  assert.ok(totalStepCount() > 100)
+  assert.ok(totalStepCount() > 200)
   for (const lesson of allLessons) {
     assert.ok(lesson.steps.length >= 4, lesson.slug)
     assert.ok(lesson.objectives.length >= 4, lesson.slug)
@@ -80,4 +81,66 @@ test('course chapters nest lessons with Chinese UI labels', () => {
     assert.ok(ch.indexLabel.length >= 2, ch.id)
     assert.ok(ch.lessons.length >= 1, ch.id)
   }
+})
+
+test('every attack lesson has unique undergraduate depth blocks', () => {
+  const attackIds = chapters.flatMap((c) => c.attacks.map((a) => a.id))
+  assert.equal(allDepthIds().length, 36)
+  for (const id of attackIds) {
+    const depth = getAttackDepth(id)
+    assert.ok(depth, id)
+    assert.ok(depth!.origin.length > 80, `${id} origin`)
+    assert.ok(depth!.stages.length >= 4, `${id} stages`)
+    assert.ok(depth!.examples.length >= 2, `${id} examples`)
+    assert.ok(depth!.architecture.nodes.length >= 4, `${id} arch nodes`)
+    assert.ok(depth!.architecture.edges.length >= 3, `${id} arch edges`)
+    assert.ok(depth!.impactDeep.length > 60, `${id} impactDeep`)
+    assert.ok(depth!.defendDeep.length > 60, `${id} defendDeep`)
+  }
+
+  for (const lesson of allLessons.filter((l) => l.attackNumber != null)) {
+    const ids = new Set(lesson.steps.map((s) => s.id))
+    for (const need of ['origin', 'stages', 'architecture', 'examples', 'impact', 'defend']) {
+      assert.ok(ids.has(need), `${lesson.slug} missing ${need}`)
+    }
+    const stageStep = lesson.steps.find((s) => s.id === 'stages')
+    assert.ok((stageStep?.stages?.length ?? 0) >= 4, lesson.slug)
+    const archStep = lesson.steps.find((s) => s.id === 'architecture')
+    assert.ok(archStep?.architecture, lesson.slug)
+    const exStep = lesson.steps.find((s) => s.id === 'examples')
+    assert.ok((exStep?.examples?.length ?? 0) >= 2, lesson.slug)
+  }
+})
+
+test('depth content stays educational (no recipe keywords)', () => {
+  const banned = [/\bpayload\b/i, /\bmetasploit\b/i, /\bexploit code\b/i, /\bstep[- ]by[- ]step\b/i]
+  for (const lesson of allLessons) {
+    for (const step of lesson.steps) {
+      const parts = [
+        step.body,
+        step.insight ?? '',
+        ...(step.stages?.map((s) => `${s.name} ${s.detail}`) ?? []),
+        ...(step.examples?.map((e) => `${e.name} ${e.summary}`) ?? []),
+        step.architecture?.caption ?? '',
+        step.codeAnatomy?.snippet ?? '',
+        step.codeAnatomy?.notes ?? '',
+      ]
+      const blob = parts.join('\n')
+      for (const re of banned) {
+        assert.equal(re.test(blob), false, `${lesson.slug}/${step.id} matched ${re}`)
+      }
+    }
+  }
+})
+
+test('intro and defend lessons include architecture or case depth', () => {
+  const intro = getLesson('what-is-cyberattack')!
+  assert.ok(intro.steps.length >= 6)
+  assert.ok(intro.steps.some((s) => s.examples?.length))
+  assert.ok(intro.steps.some((s) => s.architecture))
+  assert.ok(intro.steps.some((s) => s.stages?.length))
+
+  const defend = getLesson('defense-habits')!
+  assert.ok(defend.steps.some((s) => s.architecture))
+  assert.ok(defend.steps.some((s) => s.examples?.length))
 })
