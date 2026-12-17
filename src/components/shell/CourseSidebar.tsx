@@ -29,9 +29,10 @@ export function CourseSidebar({
   return (
     <aside className="shell-sidebar">
       <div className="shell-course-head">
-        <p className="shell-course-kicker">课程</p>
-        <h2 className="shell-course-title">{lang === 'zh' ? '常见网络攻击' : 'Common Cyberattacks'}</h2>
-        <p className="shell-course-meta">{totalLessons} 课时 · 概念与防御</p>
+        <div className="shell-overall-row" style={{ marginBottom: 0 }}>
+          <h2 className="shell-course-title">{lang === 'zh' ? '课程' : 'Course'}</h2>
+          <span className="shell-course-meta">{totalLessons} {lang === 'zh' ? '课' : 'lessons'}</span>
+        </div>
       </div>
 
       <div className="shell-chapter-list">

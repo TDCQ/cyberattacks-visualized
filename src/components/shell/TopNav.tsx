@@ -24,8 +24,8 @@ export function TopNav({ search, onSearch, dark, onToggleTheme, lang, onToggleLa
           <svg viewBox="0 0 32 32" width="28" height="28">
             <defs>
               <linearGradient id="brandCube" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#E8894A" />
-                <stop offset="100%" stopColor="#2A9D8F" />
+                <stop offset="0%" stopColor="#cf7b57" />
+                <stop offset="100%" stopColor="#c46c48" />
               </linearGradient>
             </defs>
             <path d="M16 3l11 6.5v13L16 29 5 22.5v-13L16 3z" fill="url(#brandCube)" opacity="0.9" />

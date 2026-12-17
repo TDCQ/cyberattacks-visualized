@@ -6,6 +6,7 @@ import {
   getChapterForLesson,
   getLesson,
   source,
+  totalLessonCount,
 } from '../../data/course'
 import { useProgress } from '../../hooks/useProgress'
 import { BottomBar } from './BottomBar'
@@ -143,6 +144,8 @@ export function CourseShell() {
           />
           <BottomBar
             lessonIndex={lesson.globalIndex}
+            lessonTotal={totalLessonCount()}
+            lessonTitle={lang === 'zh' ? lesson.titleZh : lesson.title}
             durationMin={lesson.durationMin}
             stepCount={lesson.steps.length}
             stepIndex={stepIndex}
