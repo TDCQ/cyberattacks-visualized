@@ -7,7 +7,7 @@ import type { AttackDepth } from '../lesson-depth-types.ts'
 export const otherDepth: Record<string, AttackDepth> = {
   'brute-force': {
     origin:
-      '暴力猜测可追溯到共享口令时代：当认证只依赖「知道某个秘密」时，试错成本由系统策略决定。本科视角应先分清在线猜测（打登录接口）与离线猜测（对着已泄露的哈希），两者防御杠杆完全不同。',
+      '暴力猜测可追溯到共享口令时代：当认证只依赖「知道某个秘密」时，试错成本由系统策略决定。本科视角应先分清在线猜测（打登录接口）与离线猜测（对着已泄露的哈希），两者防御杠杆完全不同。速率限制、锁定策略与哈希强度分别对应不同战场，混为一谈会开错药方。',
     stages: [
       {
         name: '目标面与协议暴露',
@@ -390,6 +390,14 @@ export const otherDepth: Record<string, AttackDepth> = {
         { from: 'blue', to: 'crown', label: '访问与出站监控' },
       ],
     },
+    codeAnatomy: {
+      caption: '长期驻留检测叙事字段（示意）',
+      language: 'log',
+      snippet: `access user=svc_backup resource=crown_jewel_repo action=read volume=unusual_hours
+identity path=vpn->jump->file_share mfa=ok but device=new_unmanaged
+# Quiet-loss narrative: authorized-looking paths, abnormal volume/time`,
+      notes: '间谍活动常伪装成合法访问；教学看「路径合理但量/时异常」，而不是寻找明显破坏。',
+    },
     impactDeep:
       '竞争优势、谈判筹码、个人安全风险可能在数年后才显现。受害者往往「业务仍在运行」，因此商业连续性指标无法单独衡量损害。教学上要训练「安静失败」的发现能力：异常的数据访问与身份路径。',
     defendDeep:
@@ -485,7 +493,7 @@ export const otherDepth: Record<string, AttackDepth> = {
 
   'data-breach': {
     origin:
-      '数据泄露是结果状态：敏感数据在未授权情况下被访问或披露。原因可能是注入、钓鱼、错误配置、内部人等。本科教学应训练「结果→因果回溯」能力，并熟悉通知、取证与监管义务的防御侧工作流。',
+      '数据泄露是结果状态：敏感数据在未授权情况下被访问或披露。原因可能是注入、钓鱼、错误配置、内部人等。本科教学应训练「结果→因果回溯」能力，并熟悉通知、取证与监管义务的防御侧工作流。把它当「模式终点」有助于理解为何前面 35 课最终都会汇入同一类业务后果。',
     stages: [
       {
         name: '数据资产与分类不清',
