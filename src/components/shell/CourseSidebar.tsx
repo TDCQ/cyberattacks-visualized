@@ -90,7 +90,7 @@ export function CourseSidebar({
 
       <div className="shell-overall">
         <div className="shell-overall-row">
-          <span>进度</span>
+          <span>{lang === 'zh' ? '进度' : 'Progress'}</span>
           <span className="tabular">
             {overall.done}/{overall.total}
           </span>

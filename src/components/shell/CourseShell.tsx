@@ -109,10 +109,16 @@ export function CourseShell() {
   const canPrev = !(lesson.slug === firstLesson().slug && stepIndex === 0)
   const nextLabel =
     stepIndex + 1 < lesson.steps.length
-      ? '下一步'
+      ? lang === 'zh'
+        ? '下一步'
+        : 'Next'
       : adjacentLesson(lesson.slug, 1)
-        ? '下一课'
-        : '完成'
+        ? lang === 'zh'
+          ? '下一课'
+          : 'Next lesson'
+        : lang === 'zh'
+          ? '完成'
+          : 'Done'
 
   return (
     <div className="shell">
@@ -154,6 +160,7 @@ export function CourseShell() {
             onNext={goNext}
             canPrev={canPrev}
             nextLabel={nextLabel}
+            lang={lang}
           />
         </div>
 

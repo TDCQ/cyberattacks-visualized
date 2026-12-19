@@ -10,6 +10,7 @@ type Props = {
   onNext: () => void
   canPrev: boolean
   nextLabel: string
+  lang: 'zh' | 'en'
 }
 
 export function BottomBar({
@@ -24,6 +25,7 @@ export function BottomBar({
   onNext,
   canPrev,
   nextLabel,
+  lang,
 }: Props) {
   return (
     <footer className="shell-bottom">
@@ -33,13 +35,15 @@ export function BottomBar({
         </span>
         <div className="shell-bottom-text">
           <span className="meta">
-            第 {lessonIndex} 课，共 {lessonTotal} 课 · ⏱ {durationMin} 分钟
+            {lang === 'zh'
+              ? `第 ${lessonIndex} 课，共 ${lessonTotal} 课 · ⏱ ${durationMin} 分钟`
+              : `Lesson ${lessonIndex} of ${lessonTotal} · ⏱ ${durationMin} min`}
           </span>
           <span className="title">{lessonTitle}</span>
         </div>
       </div>
 
-      <div className="shell-step-pills" role="tablist" aria-label="本课步骤">
+      <div className="shell-step-pills" role="tablist" aria-label={lang === 'zh' ? '本课步骤' : 'Lesson steps'}>
         {Array.from({ length: stepCount }, (_, i) => (
           <button
             key={i}
@@ -56,7 +60,7 @@ export function BottomBar({
 
       <div className="shell-bottom-actions">
         <button type="button" className="shell-btn ghost" onClick={onPrev} disabled={!canPrev}>
-          ‹ 上一步
+          {lang === 'zh' ? '‹ 上一步' : '‹ Previous'}
         </button>
         <button type="button" className="shell-btn primary" onClick={onNext}>
           {nextLabel} ›

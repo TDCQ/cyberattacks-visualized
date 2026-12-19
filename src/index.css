@@ -253,7 +253,12 @@ input {
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--aside-w);
   min-height: 0;
+  height: 100%;
   overflow: hidden;
+}
+
+.shell-body > * {
+  min-height: 0;
 }
 
 .shell-sidebar {
@@ -431,7 +436,7 @@ input {
 .shell-center {
   min-height: 0;
   overflow: hidden;
-  padding: 1.1rem 1.35rem 5.5rem;
+  padding: 1.1rem 1.35rem 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -553,16 +558,15 @@ input {
 }
 
 .shell-bottom {
-  position: absolute;
-  left: var(--gutter);
-  right: var(--gutter);
-  bottom: 0.85rem;
+  position: relative;
+  margin: 0 var(--gutter) 0.85rem;
   display: grid;
-  grid-template-columns: minmax(140px, 1.1fr) 1fr auto;
+  grid-template-columns: minmax(140px, 1.1fr) minmax(0, 1.4fr) auto;
   align-items: center;
-  gap: 0.75rem;
-  height: 64px;
-  padding: 0 0.9rem;
+  gap: 0.55rem 0.75rem;
+  min-height: 64px;
+  height: auto;
+  padding: 0.45rem 0.9rem;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--bg-elevated);
@@ -617,13 +621,14 @@ input {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 0.28rem;
+  max-width: 100%;
 }
 
 .shell-pill {
-  min-width: 2.2rem;
-  height: 1.65rem;
-  padding: 0 0.45rem;
+  min-width: 1.85rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--bg-panel);
@@ -690,15 +695,18 @@ input {
   flex-direction: column;
   gap: 0.75rem;
   min-height: 0;
+  overflow: hidden;
   border-left: 1px solid var(--line);
   background: var(--bg);
   padding: 0.85rem 0.85rem 0.85rem 0.65rem;
 }
 
 .shell-step-block {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-  padding: 1rem 1rem 0.85rem;
+  overscroll-behavior: contain;
+  padding: 1rem 1rem 1.35rem;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--bg-panel);
@@ -1026,9 +1034,12 @@ input {
   background: #1a1f2a;
   color: #e8eef7;
   overflow: auto;
+  max-height: 14rem;
   font-size: 11.5px;
   line-height: 1.45;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 [data-theme='light'] .shell-code-pre {
@@ -1047,7 +1058,10 @@ input {
   border-radius: 16px;
   padding: 0.85rem 1rem 1rem;
   background: var(--bg-panel);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-height: 34%;
+  min-height: 0;
+  overflow: auto;
 }
 
 .shell-objectives-head {
@@ -1107,6 +1121,64 @@ input {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+}
+
+.shell-career-label {
+  margin: 0.55rem 0 0.25rem;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--accent-ink);
+}
+
+.shell-prereq,
+.shell-roles,
+.shell-interview,
+.shell-ir {
+  list-style: none;
+  margin: 0.35rem 0 0.25rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.shell-prereq-topic,
+.shell-ir-phase,
+.shell-interview-q {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.shell-prereq-why,
+.shell-analyst p,
+.shell-lab p,
+.shell-roles p,
+.shell-interview-a,
+.shell-ir li p {
+  margin: 0.15rem 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.shell-analyst ul,
+.shell-analyst ol,
+.shell-lab ol {
+  margin: 0.2rem 0 0.35rem;
+  padding-left: 1.1rem;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.shell-ir-ev span,
+.shell-interview-a span,
+.shell-lab-map span {
+  display: inline-block;
+  margin-right: 0.35rem;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-ink);
 }
 
 .shell-source {
@@ -1187,6 +1259,7 @@ input {
     border-radius: 0;
     border-left: 0;
     border-right: 0;
+    height: auto;
   }
 
   .shell-center {
