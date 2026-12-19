@@ -1,478 +1,452 @@
 import type { AttackDepth } from '../lesson-depth-types.ts'
 
-/**
- * 漏洞利用章：本科防御向深度补充。
- * 只讲概念、结构与防御习惯；不含可操作利用步骤或可复现注入串。
- */
 export const vulnDepth: Record<string, AttackDepth> = {
   'sql-injection': {
     origin:
-      'SQL 注入源于「把不可信输入拼进查询字符串」这一早期 Web 习惯。数据库把整段文本当指令解析，于是用户字段可能改写语句结构。本科应先掌握「数据与指令必须分离」——这是参数化查询存在的理由，而不是去记攻击串。',
+      'SQL 注入来自「把不可信输入拼进查询文本」。数据库按语法解析整段字符串，数据与指令的边界消失。参数化查询存在的理由是把值限制为数据。本科要把失败定位在查询构造层：解析器看见的是一整段文本，还是先固定语法再绑定值。参数化把值限制为数据；只靠过滤「奇怪字符」无法恢复数据与指令的边界。',
+    internals:
+      '数据库驱动提供两种调用路径：把完整 SQL 文本交给解析器，或先准备带占位符的语句再绑定值。解析器不区分「程序员写的关键字」与「用户输入里碰巧长得像关键字的字符」。应用若用高权限账户连库，一次被改写的意图可以越过业务表边界。ORM 若仍允许原始拼接，并不能自动免疫。失败点在查询构造层，而不在「用户是否输入了奇怪字符」。检测看动态 SQL 热点、异常错误率与语句审计中的形状变化。',
+    internalsAnatomy: {
+      caption: '解析路径：文本 vs 绑定',
+      language: 'pseudo',
+      snippet: `// Unsafe shape: parser sees one concatenated string\nparse(sql_text)\n// Safe shape: prepare placeholders, bind values as data\nstmt = prepare("... WHERE name = ?")\nbind(stmt, user_value)\n# Values must not re-enter the parser as syntax`,
+      notes: '只对比结构，不给出可改写条件的示例串。',
+    },
     stages: [
-      {
-        name: '入口混入',
-        detail:
-          '表单、URL、Cookie、API 体等任一路径把字符串直接接到 SQL 模板里，查询意图与外部数据边界消失。',
-      },
-      {
-        name: '语义被改写',
-        detail:
-          '数据库按语法解析整段文本；若外部数据被当成关键字或运算符，原查询的逻辑条件可能被改变（概念层面）。',
-      },
-      {
-        name: '权限边界放大',
-        detail:
-          '应用若以高权限账户连库，一次被改写的查询可能触及远超业务所需的表与操作。',
-      },
-      {
-        name: '防御者可见信号',
-        detail:
-          '异常 SQL 错误率、奇怪的查询形状、WAF/审计中的结构异常，以及代码审查中的字符串拼接热点。',
-      },
+      { name: '输入进入构造层', detail: '表单/API 值到达查询拼接点。', defenderSees: '代码审查中的拼接热点。' },
+      { name: '解析器按语法理解整段文本', detail: '外部字符可能被当成语法。', defenderSees: '异常 SQL 错误、WAF 结构告警。' },
+      { name: '权限放大', detail: '高权限库账户扩大可达对象。', defenderSees: '应用账户访问了非业务表。' },
+      { name: '数据离开边界', detail: '读出、篡改或拖垮。', defenderSees: '异常导出量、完整性校验失败。' },
     ],
     examples: [
-      {
-        name: 'TalkTalk 数据泄露',
-        year: '2015',
-        summary:
-          '英国家庭宽带运营商因 Web 应用层注入类缺陷导致大量客户数据外泄，监管处罚与声誉损失远高于当时「修一个查询」的成本。常作「未参数化 + 过度权限」的本科案例。',
-      },
-      {
-        name: '教学对照：拼接 vs 绑定',
-        summary:
-          '课堂对比「字符串拼接查询」与「占位符绑定（? / $1）」：后者把外部值当数据传递，数据库不会把它们再当语法解析。重点是结构，不是攻击演示。',
-      },
+      { name: 'TalkTalk', year: '2015', summary: 'Web 层注入类缺陷导致客户数据外泄与监管处罚。' },
+      { name: '拼接 vs 绑定对照', summary: '课堂只比较占位符结构，不演示攻击串。' },
+      { name: '过度库权限放大', year: '多年', summary: '同一缺陷在高权限账户下影响面更大。' },
     ],
     architecture: {
-      caption: 'SQL 注入的信任边界：浏览器输入不得改写数据库指令层',
+      caption: '输入不得改写指令层',
       nodes: [
-        { id: 'client', label: '用户输入', role: 'victim' },
-        { id: 'app', label: '应用服务器', role: 'infra' },
-        { id: 'query', label: '查询构造层', role: 'boundary' },
-        { id: 'db', label: '数据库引擎', role: 'asset' },
-        { id: 'defender', label: '代码审查 / ORM 规范', role: 'defender' },
-        { id: 'attacker', label: '不可信数据源', role: 'attacker' },
+        { id: 'in', label: '不可信输入', role: 'attacker' },
+        { id: 'app', label: '应用', role: 'infra' },
+        { id: 'q', label: '查询构造', role: 'boundary' },
+        { id: 'db', label: '数据库', role: 'asset' },
+        { id: 'rev', label: '审查/ORM 规范', role: 'defender' },
       ],
       edges: [
-        { from: 'attacker', to: 'client', label: '污染输入' },
-        { from: 'client', to: 'app', label: '请求' },
-        { from: 'app', to: 'query', label: '必须分离数据与指令' },
-        { from: 'query', to: 'db', label: '参数化语句' },
-        { from: 'defender', to: 'query', label: '禁止拼接规范' },
+        { from: 'in', to: 'app', label: '请求' },
+        { from: 'app', to: 'q', label: '必须分离数据与指令' },
+        { from: 'q', to: 'db', label: '参数化' },
+        { from: 'rev', to: 'q', label: '禁止拼接' },
       ],
     },
+    telemetry: [
+      { source: '代码扫描', indicator: '动态 SQL / 字符串拼接', why: '失败点在构造层。' },
+      { source: '应用日志', indicator: 'SQL 错误率上升', why: '解析失败常先暴露。' },
+      { source: '数据库审计', indicator: '语句形状偏离基线', why: '意图被改写后的痕迹。' },
+      { source: 'WAF', indicator: '查询结构异常', why: '辅助信号，不能替代参数化。' },
+    ],
+    detectArch: {
+      caption: '缓解：参数化、最小权限、审计',
+      nodes: [
+        { id: 'prep', label: '预编译/ORM 绑定', role: 'defender' },
+        { id: 'least', label: '最小权限库账户', role: 'defender' },
+        { id: 'aud', label: '语句审计', role: 'defender' },
+        { id: 'tb', label: '构造边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'prep', to: 'tb', label: '值不当语法' },
+        { from: 'least', to: 'tb', label: '限制可达对象' },
+        { from: 'aud', to: 'tb', label: '发现形状异常' },
+      ],
+    },
+    controlFailures:
+      '只做输入过滤、仍拼接 SQL；WAF 当唯一防线；应用用 dbo 级账户；ORM 逃生口未审查。',
     codeAnatomy: {
-      caption: '安全结构示意：占位符绑定 vs 危险的字符串拼接（仅概念，无真实注入串）',
+      caption: '安全结构示意',
       language: 'pseudo',
-      snippet: `// 不安全概念：把外部值拼进语句文本
-sql = "SELECT id FROM users WHERE name = '" + userName + "'"
-
-// 安全概念：占位符；值经驱动以「数据」绑定
-sql = "SELECT id FROM users WHERE name = ?"
-// 或 PostgreSQL 风格：$1
-sql = "SELECT id FROM users WHERE name = $1"
-bind(userName)  // 仅作数据，不参与语法解析`,
-      notes:
-        '课堂只对比「拼接」与「绑定」两种结构。不要演示可改写条件的示例串；审查清单应搜字符串拼接与动态 SQL 生成点。',
+      snippet: `sql = "SELECT id FROM users WHERE name = ?"\nbind(userName)  # data only\n# Review: reject concatenated SQL text`,
+      notes: '通过标准是占位符，不是过滤黑名单。',
     },
     impactDeep:
-      '影响谱从读出敏感行、篡改记录，到在最坏配置下扩大到文件系统或操作系统接口（取决于数据库特性与账户权限）。对本科生更重要的是业务视角：客户 PII 外泄、合规罚款、信任崩塌——TalkTalk 类事件证明「一个输入点」可变成全国性新闻。机密性与完整性通常最先受损；可用性也可能因恶意查询拖垮库。',
+      '机密性与完整性通常先受损，可用性也可能被拖垮。一个输入点可变成监管事件。机密性与完整性通常先受损，可用性也可能被拖垮。高权限库账户会把一个输入点放大成跨表读取或篡改，并迅速变成监管与客户信任事件。',
     defendDeep:
-      '默认参数化 / 预编译语句或可信 ORM；禁止把用户字符串拼进 SQL。数据库账户最小权限、按业务分库分账户。输入校验是辅助而非唯一防线。开启语句审计与异常查询告警。代码审查把「动态 SQL」标为高风险。新生作业应用「能否把值换成占位符」作为通过标准。',
-    objectives: [
-      '解释为何「数据与 SQL 指令混在同一字符串」会破坏查询意图',
-      '用 ? / $1 说明参数化如何把外部值限制为数据',
-      '从 TalkTalk 类事件归纳「过度库权限」如何放大影响',
-      '列出审查时要找的拼接与动态 SQL 热点',
-    ],
+      '默认参数化；最小权限；语句审计；审查动态 SQL。输入校验只是辅助。默认参数化或绑定，拒绝拼接 SQL 文本；库账户只授予业务所需对象；开启语句审计。输入校验与 WAF 只是辅助，不能替代构造层的边界。',
+    objectives: ['解释解析器为何不区分来源', '用占位符说明数据/指令分离', '指出高权限账户的放大'],
   },
 
   xss: {
     origin:
-      '跨站脚本（XSS）的核心是「站点输出了不可信内容，却被浏览器当成该站自己的脚本执行」。同源策略本意是隔离站点；XSS 等于让恶意逻辑借用受害站点的源去读 Cookie、DOM 或发起「已登录」请求。本科应区分反射型、存储型与 DOM 型的数据流，而不是背攻击页面。',
+      'XSS 让不可信内容在受害者浏览器里以「本站脚本」身份运行。同源策略保护的是源，而不是「这段 HTML 是否可信」。跨站脚本的关键不是「页面上出现了用户文字」，而是浏览器把未按上下文编码的数据当成该源的代码来执行。同源策略保护的是源，不会替应用判断这段 HTML 是否可信。',
+    internals:
+      '浏览器按源（方案+主机+端口）隔离 DOM、Cookie 与存储。页面若把未编码的外部数据插入 HTML/JS 上下文，浏览器会把它当成本站代码执行。三种常见落点：反射（请求里的数据立刻出现在响应）、存储（数据先写入再展示）、以及基于 DOM 的客户端拼接。HttpOnly 降低脚本读 Cookie 的能力，但不能阻止脚本以用户身份发请求。CSP 限制可执行脚本来源，是纵深而不是编码的替代。失败点是输出编码与上下文不匹配。',
+    internalsAnatomy: {
+      caption: '输出上下文决定编码',
+      language: 'text',
+      snippet: `context = html_body | attribute | js | url\nencode(value, context) before insert\n# Failure: one encoder reused for every context\nCSP script-src limits unexpected execution`,
+      notes: '讨论编码与 CSP，不提供注入向量。',
+    },
     stages: [
-      {
-        name: '不可信内容进入',
-        detail: '评论、昵称、搜索回显、富文本、第三方小部件等把外部字符串带入页面生成路径。',
-      },
-      {
-        name: '输出未按上下文编码',
-        detail:
-          'HTML 正文、属性、JavaScript 字符串、URL 等上下文需要不同的编码规则；漏掉任一处，内容可能被解析成可执行结构。',
-      },
-      {
-        name: '在受害源内执行',
-        detail:
-          '浏览器以受害站点的源运行该逻辑，于是能触及该源下可见的会话状态与页面能力（概念层面）。',
-      },
-      {
-        name: '会话与信任被滥用',
-        detail:
-          '常见后果是会话令牌被读走、页面被篡改、或用户被引向仿冒流程——防御课应接「HttpOnly + CSP + 输出编码」。',
-      },
+      { name: '不可信数据进入页面', detail: '输入被写入 HTML/脚本上下文。', defenderSees: '审查中的未编码输出。' },
+      { name: '浏览器当成本站代码执行', detail: '同源权限被滥用。', defenderSees: '异常第三方脚本、CSP 违规报告。' },
+      { name: '以用户身份行动', detail: '读存储或代发请求。', defenderSees: '异常会话行为。' },
+      { name: '持久化或传播', detail: '存储型可影响后续访客。', defenderSees: '内容库出现异常标记。' },
     ],
     examples: [
-      {
-        name: 'Samy 蠕虫（MySpace）',
-        year: '2005',
-        summary:
-          '早期社交平台上，存储型脚本随个人资料扩散，短时间内感染大量档案。教学价值是「一次存储、多次在他人浏览器执行」的放大效应，而非复现细节。',
-      },
-      {
-        name: '航空业 Magecart 类页面篡改',
-        year: '2018',
-        summary:
-          '英航等事件中，结账相关前端被植入窃取支付信息的脚本（常称 Magecart 模式）。对本科生强调：供应链与第三方脚本治理、SRI、CSP，比「会不会写脚本」更重要。',
-      },
+      { name: 'Samy 蠕虫', year: '2005', summary: '存储型脚本在社交站快速扩散，说明 XSS 可自动化。' },
+      { name: 'Magecart 类页面脚本', year: '多年', summary: '第三方或被改脚本窃取结账数据。' },
+      { name: '英国航空相关事件讨论', year: '2018', summary: '前端脚本完整性进入董事会级风险。' },
     ],
     architecture: {
-      caption: 'XSS 数据流：不可信输出进入受害站点源的执行上下文',
+      caption: '同源边界 vs 未编码输出',
       nodes: [
-        { id: 'untrusted', label: '不可信内容', role: 'attacker' },
-        { id: 'app', label: 'Web 应用输出层', role: 'infra' },
-        { id: 'browser', label: '受害者浏览器', role: 'victim' },
-        { id: 'origin', label: '站点源 / 会话', role: 'asset' },
-        { id: 'csp', label: 'CSP / 输出编码', role: 'defender' },
-        { id: 'boundary', label: 'HTML 编码边界', role: 'boundary' },
+        { id: 'att', label: '不可信内容', role: 'attacker' },
+        { id: 'app', label: '应用输出', role: 'infra' },
+        { id: 'br', label: '受害者浏览器', role: 'victim' },
+        { id: 'tb', label: '同源边界', role: 'boundary' },
+        { id: 'csp', label: 'CSP/编码', role: 'defender' },
+        { id: 'sess', label: '会话', role: 'asset' },
       ],
       edges: [
-        { from: 'untrusted', to: 'app', label: '写入或回显' },
-        { from: 'app', to: 'boundary', label: '必须按上下文编码' },
-        { from: 'boundary', to: 'browser', label: '安全渲染' },
-        { from: 'browser', to: 'origin', label: '同源能力' },
-        { from: 'csp', to: 'browser', label: '限制脚本来源' },
+        { from: 'att', to: 'app', label: '数据进入' },
+        { from: 'app', to: 'br', label: '未编码则被执行' },
+        { from: 'br', to: 'tb', label: '以本站身份' },
+        { from: 'csp', to: 'app', label: '限制脚本来源' },
+        { from: 'tb', to: 'sess', label: '会话暴露' },
       ],
     },
+    telemetry: [
+      { source: 'CSP 报告', indicator: '违规脚本源', why: '执行面被意外打开。' },
+      { source: '代码扫描', indicator: '未编码输出', why: '失败点在输出。' },
+      { source: '浏览器/RUM', indicator: '异常第三方脚本', why: '供应链或注入。' },
+      { source: '会话', indicator: '异常 API 调用模式', why: '脚本以用户身份行动。' },
+    ],
+    detectArch: {
+      caption: '缓解：上下文编码、CSP、HttpOnly、脚本完整性',
+      nodes: [
+        { id: 'enc', label: '上下文编码', role: 'defender' },
+        { id: 'csp', label: 'CSP', role: 'defender' },
+        { id: 'ck', label: 'HttpOnly Cookie', role: 'defender' },
+        { id: 'sri', label: '第三方脚本完整性', role: 'defender' },
+        { id: 'tb', label: '输出边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'enc', to: 'tb', label: '数据不当代码' },
+        { from: 'csp', to: 'tb', label: '限制执行源' },
+        { from: 'ck', to: 'tb', label: '降低 Cookie 可读' },
+        { from: 'sri', to: 'tb', label: '发现脚本被改' },
+      ],
+    },
+    controlFailures:
+      '只过滤输入不编码输出；CSP 使用过宽的 unsafe 策略；第三方脚本无完整性；以为 HttpOnly 能防住所有 XSS 后果。',
     codeAnatomy: {
-      caption: '防御结构示意：Content-Security-Policy 收紧默认可执行来源',
+      caption: 'CSP 与 Cookie 标志（防御配置）',
       language: 'http',
-      snippet: `Content-Security-Policy: default-src 'self';
-  script-src 'self';
-  object-src 'none';
-  base-uri 'self';
-  frame-ancestors 'none'`,
-      notes:
-        'CSP 是纵深防御网，不能替代输出编码。课堂解释各指令「允许什么」，不要演示如何绕过。配合 HttpOnly Cookie，降低脚本直接读取会话 Cookie 的价值。',
+      snippet: `Content-Security-Policy: script-src 'self'\nSet-Cookie: sid=…; HttpOnly; Secure; SameSite=Lax\n# Encoding still required; CSP is a safety net`,
+      notes: '配置示意，不是绕过指南。',
     },
     impactDeep:
-      'XSS 直接打击「浏览器里的用户身份」：会话被盗用、账户操作被伪造、敏感表单被改写。对电商与航空类站点，支付字段被前端脚本窥视会造成大规模财务与合规后果。存储型 XSS 还具蠕虫式传播潜力（Samy）。影响常跨机密性（令牌、个人信息）与完整性（页面被改）。',
+      '会话被盗、页面被改、用户被重定向。存储型可影响大量访客。脚本以本站身份运行后，可代发请求、改写页面或把用户导向其他站点。存储型落点会让后续访客在打开正常页面时重复受害。',
     defendDeep:
-      '默认对所有输出做上下文正确的编码；富文本用严格白名单消毒。部署 CSP（尽量避免过宽的不安全内联例外）。Cookie 设 HttpOnly、Secure、合理 SameSite。第三方脚本清单化、Subresource Integrity、变更监控。模板引擎开启自动转义。安全测试以「数据流是否可执行」为审查问题，而非收集攻击样本。',
-    objectives: [
-      '用同源策略说明 XSS 为何危险',
-      '区分反射 / 存储 / DOM 型的内容驻留位置',
-      '从 Samy 与 Magecart 类事件提炼「存储放大」与「结账脚本治理」',
-      '读懂 CSP 头部各指令的防御意图',
-    ],
+      '按上下文编码；CSP 作安全网；HttpOnly/Secure；审查第三方脚本。按 HTML、属性、脚本与 URL 等上下文分别编码；CSP 作为执行安全网；Cookie 使用 HttpOnly；第三方脚本纳入完整性与允许列表。',
+    objectives: ['说明同源策略保护的是源', '指出编码必须匹配上下文', '解释 CSP 的角色'],
   },
 
   csrf: {
     origin:
-      '跨站请求伪造（CSRF）利用的是「浏览器会自动带上某站的 Cookie」这一便利设计。用户已登录受害站时，若另一站点诱使浏览器对受害站发出状态变更请求，服务器可能误以为是用户本人操作。它与 XSS 不同：CSRF 通常不需要在受害页执行脚本，而是滥用已建立的会话 cookie 自动提交。',
+      'CSRF 利用浏览器「向某站自动附带该站 Cookie」的规则，诱导已登录用户发出非本意的状态改变请求。跨站请求伪造利用的是浏览器自动附带 Cookie 的规则：请求可以从别的页面发起，服务端若只看见有效会话，就会把跨站动作当成用户意图。意图证明必须另有令牌或同等机制。',
+    internals:
+      'Cookie 的默认行为是：浏览器向目标站发请求时附带该站 Cookie，即使请求由另一站点的页面发起。若服务端仅凭 Cookie 判断「这是用户本人」，就会把跨站发起的请求当成用户意图。SameSite 限制跨站携带；反 CSRF 令牌要求请求证明「来自本站页面」。敏感操作再认证进一步抬高门槛。失败点是把「浏览器自动带上的会话」等同于「用户刚刚点击了本站按钮」。GET 若改变状态，会让预取与图片标签也能触发动作。',
+    internalsAnatomy: {
+      caption: 'Cookie 自动携带 vs 意图证明',
+      language: 'http',
+      snippet: `Browser sends Cookie to bank.example even if request started elsewhere\nServer must also check anti-CSRF token or SameSite + custom header\n# Failure: Cookie alone == user intent`,
+      notes: '讨论浏览器规则与服务端校验，不提供跨站页面写法。',
+    },
     stages: [
-      {
-        name: '会话已建立',
-        detail: '用户在银行、邮箱或后台等站点保持登录，会话 Cookie 由浏览器保管。',
-      },
-      {
-        name: '跨站触发请求',
-        detail:
-          '用户访问其他页面时，浏览器被引导向受害站发出 POST/PUT 等变更请求（概念：跨站表单或类似机制），Cookie 可能被自动附带。',
-      },
-      {
-        name: '服务器缺「意图」校验',
-        detail:
-          '若服务端只认 Cookie、不验证「是否来自本站认可的操作意图」（如 CSRF 令牌、SameSite 约束），就会执行非本意操作。',
-      },
-      {
-        name: '防御者纠偏点',
-        detail:
-          '同步器令牌、SameSite Cookie、关键操作二次确认、避免「仅靠 Cookie 的状态变更 GET」。',
-      },
+      { name: '用户已登录目标站', detail: '会话 Cookie 有效。', defenderSees: '正常会话建立，尚无异常。' },
+      { name: '浏览器被诱导发出请求', detail: '另一页面触发对目标站的请求。', defenderSees: 'Referer/Origin 异常、缺少令牌。' },
+      { name: '服务端误认意图', detail: '仅凭 Cookie 执行状态改变。', defenderSees: '无对应 UI 点击的状态变更。' },
+      { name: '账户或资金变化', detail: '改密、转账、改设置。', defenderSees: '用户否认操作的工单。' },
     ],
     examples: [
-      {
-        name: '教学场景：已登录后台的「改邮箱」请求',
-        summary:
-          '课堂用虚构后台说明：若改邮箱接口只检查会话 Cookie，跨站诱使浏览器提交同一接口即可在用户不知情下改绑定邮箱。强调加令牌与 SameSite，不演示真实跨站页面。',
-      },
-      {
-        name: '与 XSS 的对照案例',
-        summary:
-          '若攻击者已能 XSS，常可直接读令牌或发请求，CSRF 令牌效用下降。本科应理解纵深：防 XSS 与防 CSRF 互补，不是二选一。',
-      },
+      { name: '早期路由器/论坛 CSRF', year: '2000s', summary: '推动反 CSRF 令牌成为框架默认。' },
+      { name: '状态改变的 GET', year: '多年', summary: '说明安全方法不应改状态。' },
+      { name: 'SameSite 部署讨论', year: '2010s+', summary: '浏览器默认收紧跨站 Cookie。' },
     ],
     architecture: {
-      caption: 'CSRF：跨站页面借用浏览器对目标站的自动凭证',
+      caption: '自动携带的会话 vs 意图',
       nodes: [
         { id: 'user', label: '已登录用户', role: 'victim' },
-        { id: 'browser', label: '浏览器 Cookie 罐', role: 'infra' },
-        { id: 'evil', label: '第三方页面', role: 'attacker' },
-        { id: 'target', label: '目标 Web 应用', role: 'asset' },
-        { id: 'token', label: 'CSRF 令牌校验', role: 'defender' },
-        { id: 'samesite', label: 'SameSite 边界', role: 'boundary' },
+        { id: 'evil', label: '其他站点页面', role: 'attacker' },
+        { id: 'br', label: '浏览器', role: 'infra' },
+        { id: 'app', label: '目标应用', role: 'asset' },
+        { id: 'tb', label: '意图边界', role: 'boundary' },
+        { id: 'tok', label: '令牌/SameSite', role: 'defender' },
       ],
       edges: [
-        { from: 'user', to: 'browser', label: '持有会话' },
-        { from: 'evil', to: 'browser', label: '诱使发请求' },
-        { from: 'browser', to: 'samesite', label: '是否附带 Cookie' },
-        { from: 'samesite', to: 'target', label: '跨站策略' },
-        { from: 'token', to: 'target', label: '校验本站意图' },
+        { from: 'user', to: 'br', label: '持有会话' },
+        { from: 'evil', to: 'br', label: '触发请求' },
+        { from: 'br', to: 'app', label: '自动附带 Cookie' },
+        { from: 'tok', to: 'tb', label: '要求意图证明' },
       ],
     },
+    telemetry: [
+      { source: '应用', indicator: '状态改变请求缺少令牌', why: '意图证明缺失。' },
+      { source: '应用', indicator: 'Origin/Referer 异常', why: '请求发起上下文不对。' },
+      { source: '业务', indicator: '用户否认的设置变更', why: 'CSRF 的业务症状。' },
+      { source: '框架日志', indicator: 'SameSite 拒绝计数', why: '浏览器控制是否生效。' },
+    ],
+    detectArch: {
+      caption: '缓解：令牌、SameSite、敏感操作再认证',
+      nodes: [
+        { id: 'tok', label: '反 CSRF 令牌', role: 'defender' },
+        { id: 'ss', label: 'SameSite Cookie', role: 'defender' },
+        { id: 're', label: '敏感操作再认证', role: 'defender' },
+        { id: 'tb', label: '意图边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'tok', to: 'tb', label: '证明来自本站页' },
+        { from: 'ss', to: 'tb', label: '限制跨站携带' },
+        { from: 're', to: 'tb', label: '抬高门槛' },
+      ],
+    },
+    controlFailures:
+      '令牌可预测或未绑定会话；只检查 Referer 且可被省略；GET 仍能改状态；API 用 Cookie 却无自定义头要求。',
     codeAnatomy: {
-      caption: '防御结构示意：SameSite Cookie 限制跨站自动携带',
+      caption: '防御配置示意',
       language: 'http',
-      snippet: `Set-Cookie: session=...; Secure; HttpOnly; SameSite=Lax
-# 更严格的敏感会话可用 SameSite=Strict
-# 状态变更接口另需服务端 CSRF 令牌（双提交或同步器模式）`,
-      notes:
-        'SameSite 减少「跨站请求自动带 Cookie」的机会，但不能替代所有令牌场景（例如部分跨站合法嵌入）。课堂讲清 Lax / Strict 的意图差异，不教如何绕过。',
+      snippet: `Set-Cookie: sid=…; SameSite=Lax; Secure\n# State-changing POST requires anti-CSRF token bound to session\n# Sensitive change requires recent re-auth`,
+      notes: '服务端校验意图，不只看 Cookie。',
     },
     impactDeep:
-      '成功的 CSRF 以受害者身份完成转账、改密、改绑定、增删管理员等「写操作」。机密性不一定立刻破坏，但完整性与账户安全直接受损；随后攻击者可把账户变成持久据点。对金融与政务系统，一次未授权变更即可构成重大事故。',
+      '以受害者身份完成非本意操作：改密、转账、改权限。受害者在不知情时完成改密、转账或改权限。因为请求带着真实会话，业务日志看起来像「用户自己做的」，调查必须回头看令牌与发起上下文。',
     defendDeep:
-      '所有状态变更使用反 CSRF 令牌并服务端强制校验。Cookie 配置 SameSite（按业务选 Lax/Strict）与 Secure。敏感操作要求重新认证或分步确认。避免用 GET 做删除/转账。对 API 优先用非自动附着的凭证模式（如 Authorization 头 + 严格 CORS），并理解 cookie 会话的特殊风险。框架若自带 CSRF 中间件，保持开启并覆盖 JSON 接口例外情况。',
-    objectives: [
-      '区分 CSRF 与 XSS：谁在执行、凭证如何被带上',
-      '说明「只认 Cookie、不认操作意图」为何危险',
-      '解释 SameSite=Lax/Strict 对跨站请求的影响（概念）',
-      '设计一份「状态变更接口」防御检查表',
-    ],
+      '反 CSRF 令牌；SameSite；状态改变不用 GET；敏感操作再认证。状态改变请求校验与会话绑定的意图令牌，Cookie 设置合适的 SameSite，敏感操作再认证，并禁止用 GET 改变状态。',
+    objectives: ['解释 Cookie 自动携带规则', '说明令牌如何证明意图', '指出 GET 改状态的问题'],
   },
 
   clickjacking: {
     origin:
-      '点击劫持（UI  redressing）让用户以为自己点的是可见界面，实际点击落在被遮挡或透明叠放的另一控件上。常见载体是 iframe 嵌套与 CSS 叠层。它攻击的是「人机界面的真实性」，因此防御重点在禁止敏感页被随意嵌入，以及关键操作的显式确认。',
+      '点击劫持用透明或伪装层，让用户以为点的是可见控件，实际点到被嵌入的真实页面。点击劫持把「看见的控件」和「实际点到的控件」拆开。浏览器默认允许页面被嵌入框架；若敏感页没有拒绝被框住，用户的点击坐标可以落到另一源的真实按钮上。',
+    internals:
+      '浏览器允许页面被放入框架，以便门户与小组件。若目标站未声明「禁止被嵌入」，攻击页可以把真实按钮透明叠在诱饵 UI 上。用户的点击坐标落在真实控件上。X-Frame-Options 与 CSP frame-ancestors 让目标站拒绝被框住。失败点是敏感操作 UI 可被第三方页面嵌入，且操作缺少二次确认。检测看响应头与异常的跨站框架加载。',
+    internalsAnatomy: {
+      caption: '框架祖先策略',
+      language: 'http',
+      snippet: `Content-Security-Policy: frame-ancestors 'none'\n# or X-Frame-Options: DENY\n# Failure: sensitive UI renders inside unexpected parent frame`,
+      notes: '防御头配置，不提供叠层页面。',
+    },
     stages: [
-      {
-        name: '敏感 UI 可被嵌入',
-        detail: '目标站允许在第三方 frame 中加载「点赞、授权、转账确认」等控件。',
-      },
-      {
-        name: '视觉欺骗叠层',
-        detail:
-          '攻击页用透明或错位层把真实控件盖在用户以为的按钮下方（概念描述，不涉及具体 CSS 利用教程）。',
-      },
-      {
-        name: '用户完成「错误含义」的点击',
-        detail: '一次真实点击被解释为对隐藏控件的授权或破坏性操作。',
-      },
-      {
-        name: '服务端仍看到合法会话',
-        detail:
-          '请求往往仍带着用户 Cookie，故纯服务端业务校验难以仅凭「有会话」发现——需要帧策略与交互设计防护。',
-      },
+      { name: '目标页可被嵌入', detail: '缺少框架祖先限制。', defenderSees: '扫描发现缺少防护头。' },
+      { name: '诱饵 UI 覆盖', detail: '用户看到无害界面。', defenderSees: '通常难以从服务端直接看见。' },
+      { name: '点击落到真实控件', detail: '已登录会话执行动作。', defenderSees: '无对应本站导航的状态改变。' },
+      { name: '业务后果', detail: '关注、授权、转账等。', defenderSees: '用户否认操作。' },
     ],
     examples: [
-      {
-        name: '「隐形授权」教学隐喻',
-        summary:
-          '课堂用「透明玻璃下的真正按钮」类比：用户以为在玩小游戏，实际在给第三方应用授权。强调 frame-ancestors / X-Frame-Options，不提供可上线的叠层模板。',
-      },
-      {
-        name: '社媒一键动作被误触',
-        summary:
-          '历史上多次出现「点了像是关闭/播放，实际是关注或分享」的讨论。教学点是：高影响按钮不应可被跨站透明嵌套。',
-      },
+      { name: '早期点赞劫持演示', year: '2000s', summary: '推动框架防护头普及。' },
+      { name: '授权按钮叠加', year: '多年', summary: 'OAuth 确认页若可被框住则风险高。' },
+      { name: '移动 WebView 嵌入', year: '多年', summary: '应用内浏览器同样需要框架策略。' },
     ],
     architecture: {
-      caption: '点击劫持：帧嵌套打破「所见即所点」',
+      caption: '可见 UI vs 真实控件',
       nodes: [
-        { id: 'decoy', label: '伪装页面', role: 'attacker' },
-        { id: 'frame', label: '嵌入的真实控件', role: 'boundary' },
-        { id: 'user', label: '用户点击', role: 'victim' },
-        { id: 'action', label: '敏感操作 API', role: 'asset' },
-        { id: 'headers', label: 'X-Frame-Options / CSP', role: 'defender' },
-        { id: 'browser', label: '浏览器渲染', role: 'infra' },
+        { id: 'user', label: '用户', role: 'victim' },
+        { id: 'decoy', label: '诱饵页', role: 'attacker' },
+        { id: 'real', label: '真实敏感页', role: 'asset' },
+        { id: 'tb', label: '嵌入边界', role: 'boundary' },
+        { id: 'hdr', label: 'frame-ancestors', role: 'defender' },
       ],
       edges: [
-        { from: 'decoy', to: 'browser', label: '叠层展示' },
-        { from: 'frame', to: 'browser', label: '嵌入目标 UI' },
-        { from: 'user', to: 'frame', label: '误点' },
-        { from: 'frame', to: 'action', label: '带会话的请求' },
-        { from: 'headers', to: 'browser', label: '拒绝被嵌' },
+        { from: 'decoy', to: 'real', label: '尝试嵌入' },
+        { from: 'user', to: 'decoy', label: '点击可见控件' },
+        { from: 'hdr', to: 'tb', label: '拒绝被框住' },
       ],
     },
+    telemetry: [
+      { source: '安全扫描', indicator: '缺少 frame-ancestors', why: '嵌入边界未关闭。' },
+      { source: 'CDN/源站', indicator: '敏感路径被跨站框加载', why: '异常嵌入。' },
+      { source: '业务', indicator: '用户否认的一键操作', why: '点击含义被偷换。' },
+      { source: '浏览器', indicator: '框架被拦截的报告', why: '策略是否生效。' },
+    ],
+    detectArch: {
+      caption: '缓解：禁止嵌入 + 敏感操作确认 + 响应头扫描',
+      nodes: [
+        { id: 'hdr', label: 'frame-ancestors', role: 'defender' },
+        { id: 'cfm', label: '敏感操作确认', role: 'defender' },
+        { id: 'scan', label: '敏感路径头扫描', role: 'defender' },
+        { id: 'tb', label: '嵌入边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'hdr', to: 'tb', label: '拒绝第三方框架' },
+        { from: 'cfm', to: 'tb', label: '即使误点也需确认' },
+        { from: 'scan', to: 'tb', label: '发现遗漏路径' },
+      ],
+    },
+    controlFailures:
+      '只在首页加头、敏感路径遗漏；允许任意祖先嵌入；一键操作无确认。只在首页加框架限制、授权与设置路径遗漏；允许任意祖先嵌入；一键操作没有确认；扫描不覆盖移动 WebView 入口。',
     codeAnatomy: {
-      caption: '防御结构示意：禁止或限制页面被嵌入外域帧',
+      caption: '响应头检查（示意）',
       language: 'http',
-      snippet: `X-Frame-Options: DENY
-# 或仅允许同源嵌入：
-X-Frame-Options: SAMEORIGIN
-
-# 现代等价（CSP）：
-Content-Security-Policy: frame-ancestors 'none'
-# 若需同源嵌入：frame-ancestors 'self'`,
-      notes:
-        '优先用 CSP frame-ancestors（可表达多源白名单）。X-Frame-Options 仍常见于旧客户端兼容。课堂解释 DENY / SAMEORIGIN 语义，不演示如何绕过帧杀手。',
+      snippet: `GET /settings/security\nContent-Security-Policy: frame-ancestors 'none'\n# Scan all sensitive routes, not only homepage`,
+      notes: '检查敏感路径是否同样受保护。',
     },
     impactDeep:
-      '点击劫持把「用户同意」变成可伪造的 UI 事件：关注、授权 OAuth、更改设置、甚至确认资金操作。完整性与授权模型被破坏，且用户往往事后才察觉。与 CSRF 可叠加：既骗点击又借会话。对依赖「一键确认」的产品，风险尤其集中。',
+      '用户在不知情下完成关注、授权或破坏性操作。用户在不知情下完成关注、授权、改设置或资金相关确认。因为会话是真实的，事后只能从「没有本站导航却发生状态改变」与用户否认来还原。',
     defendDeep:
-      '默认对登录后敏感页设置 frame-ancestors \'none\' 或严格白名单。关键操作增加二次确认、密码/WebAuthn 门控，降低「一次误点即生效」。UI 上避免把高危按钮做成极易被透明覆盖的单像素目标。监控异常的 referrer / 嵌入模式（辅助）。安全需求评审把「本页能否被第三方嵌」写成明确决策。',
-    objectives: [
-      '用「所见非所点」解释点击劫持的本质',
-      '对照 CSRF：同是会话滥用，界面层与请求层差异何在',
-      '正确配置 X-Frame-Options 与 frame-ancestors 的教学示例',
-      '为敏感设置页写出「禁止被嵌」的验收标准',
-    ],
+      '全站敏感路径设置框架限制；关键操作二次确认；扫描响应头。在全部敏感路径声明禁止被嵌入，而不是只改首页；关键操作增加确认步骤；用扫描核对响应头是否覆盖授权与设置页。',
+    objectives: ['说明框架嵌入的默认能力', '解释 frame-ancestors 的作用', '指出敏感路径遗漏'],
   },
 
   'session-hijacking': {
     origin:
-      '会话劫持针对「登录之后」的那枚令牌：谁持有有效会话凭证，服务器就认谁是用户。密码可能从未泄露，但 Cookie、服务端 session id 或前端存储的令牌一旦被复制，攻击者即可重放。本科应建立「会话是可窃取的能力凭证」模型，并连接到 XSS、网络明文、恶意软件三条主要失窃路径——本课以 XSS 导致 Cookie 暴露为概念主线。',
+      '会话劫持窃取「已登录」证明（Cookie 或令牌）并重放，从而不必知道口令。会话劫持针对的是「已经登录」的证明：Cookie 或令牌一旦被复制，持有者不必知道口令。本科把它读成 bearer 语义：出示即有效，除非吊销、过期或升级认证。',
+    internals:
+      '登录成功后，服务器签发会话标识，后续请求凭此识别主体。会话的安全取决于：传输是否加密、Cookie 标志、寿命、是否绑定设备/网络特征、权限变更时是否轮换。XSS、恶意软件或路径观察都可能让标识离开合法浏览器。失败点是把长期有效、可复制的 bearer 令牌当作不可转移的身份。吊销列表、短寿命与刷新轮换是会话层控制。刷新令牌若同样可复制且寿命过长，吊销访问令牌并不能单独结束事件。权限变更、口令重置与发现窃取器时，必须让旧会话集合整体失效。',
+    internalsAnatomy: {
+      caption: '会话作为可复制证明',
+      language: 'text',
+      snippet: `session_id is a bearer secret\nvalid = presented AND not_revoked AND not_expired\n# Failure: copied id accepted from new device without step-up`,
+      notes: '讨论 bearer 语义与吊销，不讨论如何窃取。',
+    },
     stages: [
-      {
-        name: '会话建立',
-        detail: '认证成功后服务器下发会话标识；浏览器在后续请求中出示它。',
-      },
-      {
-        name: '令牌暴露面',
-        detail:
-          '若 Cookie 可被脚本读取（缺少 HttpOnly）、经明文信道传输、或被本机恶意软件读取，标识就离开了可信边界。',
-      },
-      {
-        name: '重放冒充',
-        detail:
-          '持有令牌的一方在有效期内以用户身份访问——服务器若只验证「令牌是否有效」而不绑定更多上下文，难以及时区分。',
-      },
-      {
-        name: '检测与失效',
-        detail:
-          '异常地理/设备、并发会话、权限提升后未轮换会话等，都是防御者可观测与可打断的点。',
-      },
+      { name: '合法会话建立', detail: '用户完成认证。', defenderSees: '正常登录与设备基线。' },
+      { name: '标识离开合法端', detail: '经脚本、恶意软件或路径泄露。', defenderSees: 'XSS/恶意软件告警。' },
+      { name: '标识被重放', detail: '另一客户端出示同一会话。', defenderSees: '新设备无新鲜认证的成功。' },
+      { name: '权限被使用', detail: '以用户身份操作。', defenderSees: '异常数据访问。' },
     ],
     examples: [
-      {
-        name: '经 XSS 的会话 Cookie 失窃（概念）',
-        summary:
-          '当页面存在 XSS 且会话 Cookie 可被脚本读取时，恶意逻辑可把标识送到攻击者控制的收集点。教学重点：HttpOnly 让脚本读不到 Cookie；再叠加 CSP 降低 XSS 成功率。绝不演示窃取代码。',
-      },
-      {
-        name: '公共 Wi-Fi 明文会话（历史对照）',
-        summary:
-          '在全面 HTTPS 普及前，局域网嗅探可直接看到会话 Cookie。今天仍用它说明 Secure 标志与强制 TLS 的必要性。',
-      },
+      { name: '咖啡馆明文会话史', year: '早期', summary: '推动全面 HTTPS 与 Secure Cookie。' },
+      { name: 'XSS 窃取会话', year: '多年', summary: '脚本读取可访问的 Cookie。' },
+      { name: '窃取器重放 Cookie', year: '2020s', summary: '本机秘密存储被读后会话被滥用。' },
     ],
     architecture: {
-      caption: '会话劫持：令牌从浏览器信任边界逃逸后被重放',
+      caption: '会话标识的签发与重放',
       nodes: [
         { id: 'user', label: '合法用户', role: 'victim' },
-        { id: 'cookie', label: '会话 Cookie / 令牌', role: 'asset' },
-        { id: 'xss', label: 'XSS 等失窃路径', role: 'attacker' },
-        { id: 'server', label: '应用会话存储', role: 'infra' },
-        { id: 'flags', label: 'HttpOnly / Secure / 轮换', role: 'defender' },
-        { id: 'boundary', label: '浏览器安全标志边界', role: 'boundary' },
+        { id: 'idp', label: '会话签发', role: 'infra' },
+        { id: 'att', label: '持有复制标识者', role: 'attacker' },
+        { id: 'app', label: '应用', role: 'asset' },
+        { id: 'tb', label: '会话边界', role: 'boundary' },
+        { id: 'rev', label: '吊销/绑定', role: 'defender' },
       ],
       edges: [
-        { from: 'server', to: 'cookie', label: '签发' },
-        { from: 'cookie', to: 'boundary', label: '标志约束' },
-        { from: 'xss', to: 'cookie', label: '若可读则外带' },
-        { from: 'cookie', to: 'server', label: '重放请求' },
-        { from: 'flags', to: 'boundary', label: '收紧可读性与传输' },
-        { from: 'user', to: 'cookie', label: '本应独占' },
+        { from: 'idp', to: 'user', label: '签发' },
+        { from: 'user', to: 'att', label: '标识泄露' },
+        { from: 'att', to: 'app', label: '重放' },
+        { from: 'rev', to: 'tb', label: '拒绝已泄露会话' },
       ],
     },
+    telemetry: [
+      { source: 'IdP', indicator: '同一会话出现在新设备', why: '重放的直接信号。' },
+      { source: '应用', indicator: '权限变更后旧会话仍有效', why: '轮换缺失。' },
+      { source: '终端', indicator: 'XSS 或窃取器告警', why: '泄露源头。' },
+      { source: '网络', indicator: '会话 Cookie 走明文', why: '传输失败点。' },
+    ],
+    detectArch: {
+      caption: '缓解：安全 Cookie、短寿命、绑定、吊销',
+      nodes: [
+        { id: 'flg', label: 'Secure/HttpOnly/SameSite', role: 'defender' },
+        { id: 'ttl', label: '短寿命+轮换', role: 'defender' },
+        { id: 'bind', label: '设备绑定/再认证', role: 'defender' },
+        { id: 'rev', label: '全局吊销', role: 'defender' },
+        { id: 'tb', label: '会话边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'flg', to: 'tb', label: '减少窃取面' },
+        { from: 'ttl', to: 'tb', label: '缩短有效窗口' },
+        { from: 'bind', to: 'tb', label: '提高重放成本' },
+        { from: 'rev', to: 'tb', label: '事件后失效' },
+      ],
+    },
+    controlFailures:
+      '会话永不过期；改密不吊销旧会话；Cookie 缺 Secure；发现窃取器只改一个网站密码。',
     codeAnatomy: {
-      caption: '防御结构示意：会话 Cookie 的安全标志组合',
-      language: 'http',
-      snippet: `Set-Cookie: sessionId=...; Path=/; Secure; HttpOnly; SameSite=Lax
-# Secure   → 仅 HTTPS 发送
-# HttpOnly → 文档脚本不可读该 Cookie
-# SameSite → 降低跨站携带（兼防部分 CSRF）
-# 另：登录、提权、改密后轮换 sessionId`,
-      notes:
-        '标志是结构防御，不是加密魔法。若令牌放在 localStorage，则 XSS 仍可能读到——故「存哪里」与「防 XSS」必须一起讲。',
+      caption: '会话事件日志（示意）',
+      language: 'log',
+      snippet: `session=… user=jdoe device=known\nsession=… user=jdoe device=new mfa=not_repeated\n# Step-up or revoke`,
+      notes: '新设备复用会话应触发升级认证或吊销。',
     },
     impactDeep:
-      '会话劫持的直接结果是账户接管：邮件、云盘、网银、企业后台皆可在密码未泄漏时失守。攻击者可改绑定信息以持久化控制。对多租户 SaaS，一枚管理会话可能意味着整租户数据风险。影响以机密性与完整性为主，并常成为后续勒索或诈骗的入口。',
+      '无需口令即可接管账户。与 XSS、窃取器、中间人经常串联。无需口令即可接管账户，并常与 XSS、窃取器或路径观察串联。用户改密后若旧会话仍有效，接管可以继续。',
     defendDeep:
-      '会话 Cookie：Secure + HttpOnly + 合适 SameSite；短时效与滑动过期。登录与提权后强制轮换会话标识。优先短命 access token + 刷新令牌旋转。绑定设备/风险信号做异常会话撤销。全面 HTTPS。把防 XSS 视为会话安全的一部分。管理后台启用 MFA，使「只有会话」不足以完成高危操作。',
-    objectives: [
-      '说明「窃会话」与「窃密码」在攻击面上的差异',
-      '解释 HttpOnly / Secure / SameSite 各自挡住哪类失窃',
-      '把 XSS 与会话安全连成一条防御故事线',
-      '列出应触发会话轮换的关键时刻（登录、改密、提权）',
-    ],
+      '安全 Cookie 标志；短寿命与轮换；权限变更吊销；敏感操作再认证。Cookie 使用 Secure、HttpOnly 与合适的 SameSite；缩短寿命并在权限变更时轮换；新设备复用会话时升级认证；事件后全局吊销。',
+    objectives: ['解释 bearer 会话的可复制性', '列举 Cookie 标志的作用', '说明改密必须吊销会话'],
   },
 
   'zero-day': {
     origin:
-      '「零日」指防御方在厂商补丁或公开修复就绪之前，漏洞已可被利用——可用修复天数为零。本科课应把它当作风险管理概念：未知缺陷总会存在，但不能因此放弃分层防御。零日利用常昂贵且定向；对多数组织，更致命的是「已知漏洞长期不修」。用 Log4Shell 讲爆发与补丁紧急度，用 Equifax 讲漏洞运营失败。',
+      '零日指缺陷已被利用而厂商与大多数防御者尚未有补丁的窗口。「零」是可用的修补天数，不是神秘属性。零日描述的是修补窗口：缺陷已被利用，而厂商或大多数防御者尚未部署补丁。「零」指可用的修补天数，不是缺陷的神秘属性。补丁发布后仍长期不部署，属于滞后窗口，控制手段相似但不再叫零日。',
+    internals:
+      '软件缺陷存在于解析器、内存管理、权限检查等组件。正常发布流程是发现 → 修补 → 部署。零日窗口里，签名与已知 CVE 检测往往失效，因为没有特征。防御依赖：缩小暴露面、最小权限、行为检测、网络分段与快速补丁管道（补丁一旦发布）。失败点是把「尚未公开」理解成「不会发生」，以及补丁发布后仍长期不部署——后者已不再是零日，但仍重复同样的窗口错误。',
+    internalsAnatomy: {
+      caption: '漏洞生命周期',
+      language: 'text',
+      snippet: `states: unknown -> known_no_patch -> patch_available -> patch_deployed\n# Zero-day window: unknown or known_no_patch with active abuse\n# After patch: remaining risk is deployment lag, not "zero-day"`,
+      notes: '区分窗口类型，不讨论如何利用具体缺陷。',
+    },
     stages: [
-      {
-        name: '缺陷存在但认知不对称',
-        detail: '代码或依赖中有可触发的安全缺陷；部分人已知，广大防守方未知或无补丁。',
-      },
-      {
-        name: '武器化与触达',
-        detail:
-          '有能力的对手将缺陷转化为可靠触发路径（本课不讨论具体利用链），经网络服务、文档、浏览器等入口触达。',
-      },
-      {
-        name: '检测真空期',
-        detail:
-          '签名与 IOC 尚未普及；行为检测、最小权限与隔离决定爆破半径。',
-      },
-      {
-        name: '披露、补丁与追赶',
-        detail:
-          'CVE/公告出现后，组织进入「盘点资产 → 优先级 → 变更窗口 → 验证」；速度决定是否从零日变成「已知未修」。',
-      },
+      { name: '缺陷存在于组件', detail: '解析或权限逻辑有错误。', defenderSees: '通常不可见，直到行为异常。' },
+      { name: '窗口内被利用', detail: '尚无补丁或无人知晓。', defenderSees: '异常崩溃、异常子进程、罕见行为。' },
+      { name: '披露与补丁', detail: '厂商发布修复与检测。', defenderSees: 'CVE 通告、特征更新。' },
+      { name: '部署滞后', detail: '未打补丁的系统继续暴露。', defenderSees: '资产扫描中的缺失补丁。' },
     ],
     examples: [
-      {
-        name: 'Log4Shell（Log4j）',
-        year: '2021',
-        summary:
-          '广泛使用的 Java 日志库缺陷导致互联网级紧急响应。教学焦点：依赖可见性、应急补丁/缓解配置、对外暴露面盘点——强调影响面与补丁紧迫性，不讲解利用构造。',
-      },
-      {
-        name: 'Equifax 泄露与补丁失败',
-        year: '2017',
-        summary:
-          '在已有可用补丁的情况下，关键系统未及时修复，导致大规模身份数据泄露。常被用作「漏洞管理流程崩溃」的经典课：资产清单、扫描覆盖、变更问责比「追零日」更贴近大多数岗位。',
-      },
+      { name: 'Log4Shell 窗口', year: '2021', summary: '广泛组件缺陷推动紧急盘点与补丁，教训是依赖可见性。' },
+      { name: 'Equifax 补丁失败', year: '2017', summary: '已知缺陷未及时修补导致大规模泄露。' },
+      { name: '浏览器零日竞赛', year: '多年', summary: '说明行为检测与站点隔离的价值。' },
     ],
     architecture: {
-      caption: '零日与漏洞运营：从未知利用到补丁追赶的防线分层',
+      caption: '暴露面 × 窗口 × 权限',
       nodes: [
-        { id: 'flaw', label: '未知/新披露缺陷', role: 'attacker' },
-        { id: 'asset', label: '暴露的应用/依赖', role: 'asset' },
-        { id: 'isolate', label: '隔离 / 最小权限', role: 'boundary' },
-        { id: 'detect', label: '行为检测', role: 'defender' },
-        { id: 'patch', label: '补丁与变更流程', role: 'defender' },
-        { id: 'sbom', label: 'SBOM / 资产清单', role: 'infra' },
+        { id: 'comp', label: '有缺陷组件', role: 'asset' },
+        { id: 'att', label: '窗口内滥用者', role: 'attacker' },
+        { id: 'tb', label: '暴露/权限边界', role: 'boundary' },
+        { id: 'beh', label: '行为检测', role: 'defender' },
+        { id: 'patch', label: '补丁管道', role: 'defender' },
+        { id: 'seg', label: '隔离', role: 'defender' },
       ],
       edges: [
-        { from: 'flaw', to: 'asset', label: '触达尝试' },
-        { from: 'asset', to: 'isolate', label: '爆破半径约束' },
-        { from: 'detect', to: 'asset', label: '异常行为' },
-        { from: 'sbom', to: 'patch', label: '定位受影响组件' },
-        { from: 'patch', to: 'asset', label: '修复/缓解' },
+        { from: 'att', to: 'comp', label: '触及缺陷' },
+        { from: 'comp', to: 'tb', label: '若暴露且高权限则放大' },
+        { from: 'beh', to: 'tb', label: '无特征时看行为' },
+        { from: 'patch', to: 'comp', label: '关闭窗口' },
+        { from: 'seg', to: 'tb', label: '限制影响' },
       ],
     },
+    telemetry: [
+      { source: 'EDR', indicator: '异常子进程或内存行为', why: '无签名时的主要信号。' },
+      { source: '资产', indicator: '组件版本与暴露面', why: '窗口期要先知道谁在跑。' },
+      { source: '崩溃/错误', indicator: '解析器异常聚集', why: '缺陷被触及的副作用。' },
+      { source: '补丁系统', indicator: '发布后仍未部署', why: '滞后窗口。' },
+    ],
+    detectArch: {
+      caption: '缓解：库存、最小权限、行为检测、快速部署',
+      nodes: [
+        { id: 'sbom', label: '组件库存', role: 'defender' },
+        { id: 'least', label: '最小权限/隔离', role: 'defender' },
+        { id: 'beh', label: '行为检测', role: 'defender' },
+        { id: 'pipe', label: '补丁管道', role: 'defender' },
+        { id: 'tb', label: '暴露边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'sbom', to: 'tb', label: '知道谁暴露' },
+        { from: 'least', to: 'tb', label: '限制放大' },
+        { from: 'beh', to: 'tb', label: '窗口内发现' },
+        { from: 'pipe', to: 'tb', label: '尽快关闭' },
+      ],
+    },
+    controlFailures:
+      '没有组件库存，通告来了不知道谁受影响；服务以高权限运行；补丁 SLA 过长；只依赖签名检测。',
     codeAnatomy: {
-      caption: '防御运营示意：依赖与补丁状态清单（结构示例，非利用）',
+      caption: '生命周期与库存（示意）',
       language: 'log',
-      snippet: `# 资产-依赖-修复状态（教学用假数据）
-component=log4j-core  version=2.x.y  exposure=internet-facing
-cve=CVE-XXXX-YYYY     severity=critical
-status=PATCH_PENDING  owner=team-payments  sla_hours=24
-mitigation=WAF_RULE + CONFIG_HARDENING  verify=smoke_tests_ok`,
-      notes:
-        '零日课的「代码解剖」应是运营可读的状态模型：知道自己跑了什么、谁负责、多久必须修。避免任何复现触发或验证攻击的步骤。',
+      snippet: `component=parser-lib version=old exposed=true\ncve=published patch=available deployed=false\nedr behavior=unexpected_child severity=high`,
+      notes: '把版本、暴露、部署与行为放在一张表。',
     },
     impactDeep:
-      '零日可导致正面防御（签名、简单 IOC）全面失效，造成间谍活动、勒索前置访问或大规模蠕虫式传播。Log4Shell 显示「一个传递依赖」可变成全球事件。Equifax 显示：即便不是零日，补丁拖延同样足以造成数以千万计的身份数据暴露与巨额损失。影响覆盖机密性、合规、市场信任与国家安全叙事。',
+      '可绕过基于特征的防御，造成高影响失陷。补丁发布后的滞后会重复伤害。基于特征的检测在窗口内往往失效，高权限或广泛部署的组件一旦被触及，影响面迅速扩大。库存不清时，组织甚至无法回答自己是否暴露。',
     defendDeep:
-      '接受「必有未知缺陷」：最小权限、网络分段、沙箱、只读容器文件系统、出站限制。建立 SBOM 与紧急依赖响应跑表。补丁 SLA 按暴露面与 CVSS/利用活跃度分级；配置类缓解要可验证。WAF/虚拟补丁是争取时间，不是终点。桌面与浏览器自动更新。演练「从公告到全场验证」的时钟——把 Equifax 式失败当成流程反面教材。',
-    objectives: [
-      '用「补丁可用前天数」定义零日，并区分「已知未修」',
-      '从 Log4Shell 总结依赖可见性与应急沟通要点',
-      '从 Equifax 总结漏洞管理问责与资产覆盖',
-      '列出零日真空期仍有效的分层控制（权限、隔离、检测）',
-    ],
+      '库存与暴露面管理；最小权限与隔离；行为检测；快速补丁管道。先有组件库存与暴露面，再谈紧急响应；服务以最小权限运行并隔离；窗口内依靠行为检测；补丁发布后按 SLA 部署并验证。',
+    objectives: ['定义零日窗口', '区分未知缺陷与补丁滞后', '说明库存为何是第一控制'],
   },
 }

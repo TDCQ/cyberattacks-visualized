@@ -1,752 +1,695 @@
 import type { AttackDepth } from '../lesson-depth-types.ts'
 
-/**
- * 「其他常见模式」章节深度材料（本科信息安全 / 防御向）。
- * 机制阶段只解释因果链与信任边界，不提供可操作的攻击步骤。
- */
 export const otherDepth: Record<string, AttackDepth> = {
   'brute-force': {
     origin:
-      '暴力猜测可追溯到共享口令时代：当认证只依赖「知道某个秘密」时，试错成本由系统策略决定。本科视角应先分清在线猜测（打登录接口）与离线猜测（对着已泄露的哈希），两者防御杠杆完全不同。速率限制、锁定策略与哈希强度分别对应不同战场，混为一谈会开错药方。',
+      '暴力猜测从共享口令时代就存在：认证若只验证「出示的秘密是否匹配存储的校验值」，试错次数就由策略而不是密码学决定。本科先分清在线猜测（打登录接口）与离线猜测（对着已泄露的校验值本地试），两者的防御杠杆完全不同。速率限制、锁定与哈希算法强度分别对应不同战场。',
+    internals:
+      '登录服务把提交的秘密交给校验函数，与账户存储的派生值比较，再决定签发会话、记失败或锁定。在线路径上，攻击面是「匿名或半匿名可反复调用校验」；离线路径上，校验值已离开服务器，强度取决于派生算法是否故意变慢、是否加盐。失败点是把「秘密正确」等同于「主体可信」，且允许无限次在线试错。锁定过严会把合法用户锁死，变成对可用性的间接打击。检测必须读身份日志：失败密度、来源分散度、成功是否紧跟失败簇。',
+    internalsAnatomy: {
+      caption: '在线校验状态机（教学）',
+      language: 'pseudo',
+      snippet: `attempt = submit(account, secret)\nif lock_or_rate_limited(account, source): deny\nelse if verify(secret, stored_verifier): issue_session; risk_score()\nelse: record_fail; maybe_lock\n# Offline path: verifier left the server; online limits no longer apply`,
+      notes: '对比在线限速与离线算法强度，不提供猜测脚本或字典。',
+    },
     stages: [
-      {
-        name: '目标面与协议暴露',
-        detail:
-          '公开或半公开的登录端点、SSH、VPN、邮件网关等成为可被反复试探的接口。先画清「谁允许匿名试口令」。',
-      },
-      {
-        name: '失败反馈与限速策略',
-        detail:
-          '错误信息、锁定阈值、验证码与速率限制决定攻击者信噪比。过松则易撞库成功；过严则易被拒绝服务式锁定合法用户。',
-      },
-      {
-        name: '成功登录与会话建立',
-        detail:
-          '一旦口令命中，信任从「未认证」跃迁到「账户身份」。若无第二因素，单点秘密即整条身份链。',
-      },
-      {
-        name: '防御侧可观测性',
-        detail:
-          '高频失败、来源地理突变、非人机行为节奏是检测信号。重点是把认证日志纳入身份威胁检测，而非仅看应用业务日志。',
-      },
+      { name: '认证面暴露', detail: '登录、VPN、邮件或管理面允许反复试秘密。', defenderSees: '资产清单中管理面直接对公网。' },
+      { name: '在线反复校验', detail: '失败被记录，但若无限速则试错廉价。', defenderSees: '单账户失败计数突增、来源聚集。' },
+      { name: '秘密命中并签发会话', detail: '信任从未认证跳到账户身份。', defenderSees: '失败簇之后出现新设备成功登录。' },
+      { name: '会话被用于业务', detail: '后续走正常授权通道。', defenderSees: '异常邮箱规则、非常用位置访问。' },
     ],
     examples: [
-      {
-        name: '面向远程桌面 / SSH 的大规模口令试探',
-        year: '持续',
-        summary:
-          '互联网扫描器对暴露管理面做高频失败登录。教训：管理面勿直接挂公网；须 MFA、密钥认证与跳跃主机。',
-      },
-      {
-        name: '微软身份威胁文档中的暴力与喷洒对照',
-        year: '公开文献',
-        summary:
-          '厂商公开材料区分「单账户狂轰」与「多账户慢喷」。课程用途：用同一日志字段教学生分类告警，而非复现工具链。',
-      },
+      { name: '暴露远程桌面/SSH 的扫描潮', year: '持续', summary: '管理面挂公网后出现海量失败登录；教训是管理面勿直出公网并强制第二因素。' },
+      { name: '厂商身份文档中的暴力与喷洒对照', year: '公开文献', summary: '同一日志字段可区分「单账户狂轰」与「多账户慢喷」，便于分类告警。' },
+      { name: '默认口令设备事件', year: '多年', summary: '出厂秘密未改时，在线试错几乎没有成本。' },
     ],
     architecture: {
-      caption: '信任边界：身份提供者（IdP）↔ 应用会话；猜测压力落在认证面',
+      caption: '认证校验边界：秘密是否被允许无限试',
       nodes: [
-        { id: 'attacker', label: '猜测主体（自动化客户端）', role: 'attacker' },
+        { id: 'att', label: '反复试探方', role: 'attacker' },
         { id: 'idp', label: 'IdP / 登录端点', role: 'infra' },
-        { id: 'boundary-auth', label: '认证信任边界', role: 'boundary' },
+        { id: 'tb', label: '认证信任边界', role: 'boundary' },
+        { id: 'acct', label: '用户账户', role: 'asset' },
         { id: 'app', label: '业务应用', role: 'infra' },
-        { id: 'account', label: '用户账户资产', role: 'asset' },
-        { id: 'soc', label: '身份检测 / SOC', role: 'defender' },
+        { id: 'soc', label: '身份检测', role: 'defender' },
       ],
       edges: [
-        { from: 'attacker', to: 'idp', label: '高频失败尝试' },
-        { from: 'idp', to: 'boundary-auth', label: '验密 / 锁策略' },
-        { from: 'boundary-auth', to: 'app', label: '签发会话' },
-        { from: 'app', to: 'account', label: '代表用户操作' },
+        { from: 'att', to: 'idp', label: '高频失败尝试' },
+        { from: 'idp', to: 'tb', label: '校验 / 限速 / 锁定' },
+        { from: 'tb', to: 'app', label: '签发会话' },
+        { from: 'app', to: 'acct', label: '代表用户操作' },
         { from: 'idp', to: 'soc', label: '失败与成功审计' },
       ],
     },
+    telemetry: [
+      { source: 'IdP 审计', indicator: '单账户失败速率超过基线', why: '在线暴力的直接形态。' },
+      { source: 'IdP 审计', indicator: '失败簇后的新设备成功', why: '命中后的会话建立。' },
+      { source: '资产清单', indicator: '管理协议对公网开放', why: '暴露面决定试错是否可达。' },
+      { source: '锁定系统', indicator: '合法用户被集中锁死', why: '过严锁定变成可用性事件。' },
+    ],
+    detectArch: {
+      caption: '缓解：缩小暴露面、限速、抗钓鱼 MFA、身份检测',
+      nodes: [
+        { id: 'exp', label: '管理面不直出公网', role: 'defender' },
+        { id: 'rl', label: '账户/来源限速', role: 'defender' },
+        { id: 'mfa', label: '第二因素', role: 'defender' },
+        { id: 'det', label: '失败簇检测', role: 'defender' },
+        { id: 'tb', label: '认证边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'exp', to: 'tb', label: '减少可达接口' },
+        { from: 'rl', to: 'tb', label: '提高试错成本' },
+        { from: 'mfa', to: 'tb', label: '秘密命中仍不够' },
+        { from: 'det', to: 'tb', label: '失败簇进入值守' },
+      ],
+    },
+    controlFailures:
+      '只改复杂度规则却把管理面留在公网；限速只按 IP，来源分散后失效；锁定阈值过严可被用来打断合法业务；只看应用日志不看 IdP 失败审计。',
     codeAnatomy: {
-      caption: '防御向伪配置：认证面速率与 MFA 门槛（示意，非厂商专用语法）',
-      language: 'config',
-      snippet: [
-        'auth.endpoint = /login',
-        'rate_limit.per_ip = 10/min',
-        'rate_limit.per_account = 5/15min',
-        'lockout.notify_user = true',
-        'mfa.required_for = [admin, remote_access]',
-        'alert.if = failed_logins_same_account > threshold',
-      ].join('\n'),
-      notes:
-        '课堂讨论：阈值应与业务可用性一起调参；告警要关联账户与来源，避免只盯单一 IP。',
+      caption: '身份失败日志（示意）',
+      language: 'log',
+      snippet: `user=a01 result=fail reason=bad_secret src=one_origin count_window=high\nuser=a01 result=ok device=new mfa=not_presented\n# Correlate fail burst then success; do not log the secret`,
+      notes: '关联失败簇与随后成功，日志不得记录秘密本身。',
     },
     impactDeep:
-      '弱口令账户被接管后，攻击者获得与用户同等的业务权限。噪声型失败日志还可能掩盖其他身份异常。对组织而言，暴露的管理面是最高优先级攻击面之一。',
+      '弱口令账户被接管后，攻击者获得与该用户同等的业务权限。噪声型失败日志还可能掩盖其他身份异常。暴露的管理面是最高优先级攻击面之一，且锁定策略失误会同时伤害可用性。',
     defendDeep:
-      '优先缩小暴露面（VPN/零信任接入）、强制 MFA、拒绝常见口令、对管理协议禁用口令登录。检测上建立「单账户失败突增」与「成功后异常地理」规则，并演练账户恢复流程。',
-    objectives: [
-      '区分在线暴力与离线哈希破解的防御差异',
-      '能在架构图上标出 IdP→应用 的信任边界',
-      '设计可落地的限速 / MFA / 可观测性组合',
-    ],
+      '缩小暴露面并让管理接入走受控通道；强制第二因素；拒绝常见秘密；按账户与来源组合限速。检测建立「单账户失败突增」与「成功后异常地理」规则，并演练账户恢复，避免锁定误伤。',
+    objectives: ['区分在线暴力与离线校验值猜测', '在架构图标出认证边界', '说明锁定过严的可用性代价'],
   },
 
   'password-spraying': {
     origin:
-      '喷洒（password spraying）是对「账户锁定策略」的对抗性适应：不在单账户上穷尽字典，而用少量常见口令横扫大量账户，使每个账户的失败次数落在锁阈值之下。本科教学应强调：这是策略博弈，不是更强的密码学。',
+      '喷洒是对「单账户锁定」策略的适应：不在一个账户上穷尽候选，而用少量常见秘密横扫大量账户，使每个账户的失败次数落在阈值之下。本科应把它读成策略博弈，而不是更强的密码学。检测必须在租户窗口内跨账户聚合，否则每个账户都「看起来正常」。',
+    internals:
+      'IdP 的失败计数通常按账户维护。锁定策略若只问「这个账户是否失败过多」，就会放过「每个账户只失败一两次、但同一时间窗有成百账户失败」的形态。用户名空间往往部分可知：邮箱格式、目录、公开人员页。遗留认证协议若绕过现代挑战，会让喷洒更安静。失败点是把账户级阈值当成组织级防御。智能锁定、常见秘密拒绝、全员第二因素与租户级失败图谱，才对准喷洒的形状。',
+    internalsAnatomy: {
+      caption: '账户级计数 vs 租户级图谱',
+      language: 'log',
+      snippet: `per_account_fail(user) low for many users\ntenant_window: same_error + many_distinct_users + few_secret_classes\n# Spray shape is visible only after aggregation\n# Do not store the secret; store failure class and source`,
+      notes: '只讨论聚合特征，不写出具体候选秘密。',
+    },
     stages: [
-      {
-        name: '名录收集（合法或半合法）',
-        detail:
-          '邮箱格式、组织目录泄露、公开人员名单可拼出候选主体。防御方应假设用户名空间部分可知。',
-      },
-      {
-        name: '低慢横扫',
-        detail:
-          '对许多账户各试极少数热门口令，时间窗拉长以躲避单账户锁定。机制关键是「失败预算」被分散消耗。',
-      },
-      {
-        name: '命中弱口令账户',
-        detail:
-          '少数未改默认口令或使用季节性常见口令的账户被打开。随后可横向移动到邮箱、协作与云控制台。',
-      },
-      {
-        name: '跨账户关联检测',
-        detail:
-          '单看一个账户往往「不达标」；必须把失败事件按时间窗在租户级聚合，才能看见喷洒形态。',
-      },
+      { name: '主体空间部分可知', detail: '邮箱格式或目录使账户名可被枚举或猜测。', defenderSees: '登录接口的账户存在性差异响应。' },
+      { name: '低慢横扫', detail: '许多账户各出现极少失败。', defenderSees: '单账户未达锁定，租户失败用户数上升。' },
+      { name: '弱秘密账户命中', detail: '默认或季节性常见秘密被打开。', defenderSees: '无 MFA 的成功登录、服务账户异常。' },
+      { name: '向邮箱与云扩散', detail: '接管后重置其他系统。', defenderSees: '收件规则、OAuth 授权、异常转发。' },
     ],
     examples: [
-      {
-        name: '针对 Microsoft 365 / Entra ID 的喷洒活动（公开报告）',
-        year: '多年',
-        summary:
-          '公开威胁情报多次描述对云邮箱的低慢喷洒。防御课重点：智能锁定、禁止常见口令、全员 MFA、按租户聚合失败模式。',
-      },
-      {
-        name: '联邦大学与研究机构 IdP 案例讨论',
-        year: '教学用例',
-        summary:
-          '学期初大量新账户与弱初始口令叠加时喷洒更易成功。制度课：强制首次登录改密 + MFA 注册截止日。',
-      },
+      { name: '针对云邮箱租户的喷洒报告', year: '多年', summary: '公开情报多次描述对云身份的低慢喷洒；防御重点是租户聚合与全员 MFA。' },
+      { name: '学期初大批新账户', year: '教学用例', summary: '初始秘密未强制修改时，喷洒更容易命中。' },
+      { name: '遗留认证协议', year: '多年', summary: '绕过现代挑战的旧协议让喷洒更难被条件访问看见。' },
     ],
     architecture: {
-      caption: '信任边界：IdP 租户策略 ↔ 各应用；检测必须跨账户聚合',
+      caption: '租户身份边界：检测必须跨账户聚合',
       nodes: [
-        { id: 'attacker', label: '喷洒自动化', role: 'attacker' },
-        { id: 'user-pop', label: '大量用户主体', role: 'victim' },
+        { id: 'att', label: '低慢横扫方', role: 'attacker' },
+        { id: 'pop', label: '大量用户', role: 'victim' },
         { id: 'idp', label: '企业 IdP', role: 'infra' },
-        { id: 'boundary', label: '身份信任边界', role: 'boundary' },
-        { id: 'mailbox', label: '邮箱 / SaaS 应用', role: 'asset' },
-        { id: 'identity-protect', label: '身份防护策略引擎', role: 'defender' },
+        { id: 'tb', label: '身份信任边界', role: 'boundary' },
+        { id: 'mail', label: '邮箱 / SaaS', role: 'asset' },
+        { id: 'eng', label: '身份防护引擎', role: 'defender' },
       ],
       edges: [
-        { from: 'attacker', to: 'idp', label: '少口令 × 多账户' },
-        { from: 'user-pop', to: 'idp', label: '合法登录基线' },
-        { from: 'idp', to: 'boundary', label: '认证裁决' },
-        { from: 'boundary', to: 'mailbox', label: '令牌 / 断言' },
-        { from: 'idp', to: 'identity-protect', label: '租户级失败图谱' },
+        { from: 'att', to: 'idp', label: '少秘密 × 多账户' },
+        { from: 'pop', to: 'idp', label: '合法登录基线' },
+        { from: 'idp', to: 'tb', label: '认证裁决' },
+        { from: 'tb', to: 'mail', label: '令牌 / 断言' },
+        { from: 'idp', to: 'eng', label: '租户级失败图谱' },
       ],
     },
+    telemetry: [
+      { source: 'IdP', indicator: '时间窗内失败用户数上升而单账户未锁定', why: '喷洒的定义性形状。' },
+      { source: 'IdP', indicator: '遗留协议认证量', why: '现代挑战被绕过。' },
+      { source: '邮箱审计', indicator: '命中后收件规则被改', why: '接管的下游信号。' },
+      { source: '条件访问', indicator: '无 MFA 的成功登录', why: '弱账户缺少第二因素。' },
+    ],
+    detectArch: {
+      caption: '缓解：常见秘密拒绝、全员 MFA、租户聚合、关闭遗留协议',
+      nodes: [
+        { id: 'ban', label: '拒绝常见秘密', role: 'defender' },
+        { id: 'mfa', label: '全员 MFA', role: 'defender' },
+        { id: 'agg', label: '租户级喷洒分数', role: 'defender' },
+        { id: 'leg', label: '关闭遗留认证', role: 'defender' },
+        { id: 'tb', label: '身份边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'ban', to: 'tb', label: '降低命中率' },
+        { from: 'mfa', to: 'tb', label: '秘密命中仍不够' },
+        { from: 'agg', to: 'tb', label: '看见跨账户形状' },
+        { from: 'leg', to: 'tb', label: '堵住绕过通道' },
+      ],
+    },
+    controlFailures:
+      '只有账户锁定、没有租户聚合；服务账户与 break-glass 账户豁免 MFA；遗留协议仍开放；检测规则把营销高峰的失败登录全部当成喷洒而不做基线。',
     codeAnatomy: {
-      caption: '检测向日志视图（示意）：跨账户同一口令指纹的失败簇',
+      caption: '租户窗口聚合（示意）',
       language: 'log',
-      snippet: [
-        'ts=… user=a01 result=fail reason=bad_password src=AS',
-        'ts=… user=b17 result=fail reason=bad_password src=AS',
-        'ts=… user=c44 result=fail reason=bad_password src=AS',
-        '# 单用户失败次数低，但租户窗口内「同来源+同错误码」密度高',
-        'detect: spray_score(tenant, window) > policy',
-      ].join('\n'),
-      notes:
-        '不要把具体口令写入日志。课堂只讨论聚合特征：来源、错误码、用户基数、时间密度。',
+      snippet: `window=15m distinct_users_fail=high per_user_fail=low error=bad_secret\nlegacy_protocol_auth=present mfa_required=false\n# Alert on tenant shape, not a single locked account`,
+      notes: '告警看用户基数与错误类，不记录秘密。',
     },
     impactDeep:
-      '喷洒擅长「安静地」拿下少数弱账户，尤其是服务账号或从未启用 MFA 的邮箱。一次邮箱沦陷常足以重置其他系统口令，放大 blast radius。',
+      '喷洒擅长安静拿下少数弱账户，尤其是服务账户或从未启用 MFA 的邮箱。一次邮箱沦陷常足以重置其他系统秘密，放大影响面，并给后续社会工程提供真实语境。',
     defendDeep:
-      '全员 MFA、阻止已知烂口令、智能锁定与风险登录、禁用遗留认证协议、对服务账号改用证书/托管身份。SOC 规则以租户级喷洒分数为主，辅以成功登录后的异常转发规则创建',
-    objectives: [
-      '解释喷洒为何能绕过「单账户锁定」直觉',
-      '写出至少一条跨账户聚合检测思路',
-      '把 IdP→应用 边界画进架构作业',
-    ],
+      '全员 MFA、阻止已知常见秘密、智能锁定与风险登录、禁用遗留认证、服务账户改用证书或托管身份。SOC 以租户级喷洒分数为主，辅以成功登录后的异常转发规则。',
+    objectives: ['解释喷洒为何能落在单账户锁定之下', '写出一条跨账户聚合检测思路', '指出遗留协议的绕过风险'],
   },
 
   'credential-stuffing': {
     origin:
-      '撞库（credential stuffing）建立在「口令复用」这一人类习惯上：某处泄露的「用户名+口令」对被拿到其他站点重放。它与暴力不同——不猜新秘密，只验证旧秘密是否仍有效。本科要点：数据泄露的二次伤害往往大于一次事件本身。',
+      '撞库建立在口令复用上：别处泄露的「主体+秘密」对被拿到本站重放。它不猜新秘密，只验证旧秘密是否仍有效。本科要点是：一次泄露的二次伤害往往大于事件本身，因为本站无法控制外部凭据池，但能决定本站是否接受复用。',
+    internals:
+      '登录 API 无法区分「用户本人记得秘密」与「自动化客户端出示一对仍有效的旧秘密」。风险引擎因此要叠加设备、地理、速度、泄漏情报与第二因素。泄漏情报比对必须保护隐私：对本站口令做泄漏库匹配时，不应把明文秘密写入日志或交给第三方。Bot 管理用来区分人类交互与高速重放，但分布式来源会稀释单一 IP 信誉。失败点是本站把「秘密正确」当成充分条件，且用户在多站复用同一秘密。',
+    internalsAnatomy: {
+      caption: '登录风险状态（教学）',
+      language: 'pseudo',
+      snippet: `on login(user, secret, device):\n  if secret_in_breach_corpus(secret): force_reset  # privacy-preserving match\n  risk = score(device, velocity, geo, bot_signals)\n  if risk high: step_up or deny\n  else issue_session\n# Secret correctness alone is not enough`,
+      notes: '讨论风险叠加与泄漏比对，不对接具体情报源或工具。',
+    },
     stages: [
-      {
-        name: '凭据集合进入灰市流通',
-        detail:
-          '历史泄露、钓鱼收集、信息贩卖形成可查询的凭据池。组织无法控制外部池，但能控制「本站是否接受复用」。',
-      },
-      {
-        name: '对目标站大规模重放',
-        detail:
-          '自动化客户端带着成对凭据打登录 API。成功即账户接管；失败则换下一对。常伴随分布式来源以稀释 IP 信誉。',
-      },
-      {
-        name: '会话滥用与进一步欺诈',
-        detail:
-          '接管后改联系方式、盗用积分、横向尝试关联邮箱。对银行/电商是直接资金与隐私风险。',
-      },
-      {
-        name: '防御：复用检测与绑定第二因素',
-        detail:
-          '设备指纹、不可能旅行、凭据泄漏情报校验、强制 MFA 与「泄漏口令拒绝」把复用变成高摩擦路径。',
-      },
+      { name: '外部凭据对流通', detail: '历史泄露进入可查询集合。', defenderSees: '品牌出现在泄漏通告中。' },
+      { name: '对本站登录 API 重放', detail: '分布式来源验证旧对是否仍有效。', defenderSees: '登录成功率与来源分散度同时异常。' },
+      { name: '会话被用于欺诈', detail: '改联系方式、盗用积分或横向试邮箱。', defenderSees: '资料变更、异常兑换、不可能旅行。' },
+      { name: '复用持续数周', detail: '同一批对可反复撞。', defenderSees: '只改一次密码后仍有接管工单。' },
     ],
     examples: [
-      {
-        name: 'LinkedIn 等大规模泄露后的跨站撞库潮',
-        year: '2012 起持续余波',
-        summary:
-          '公开讨论强调：即使哈希被保护得更好，明文或可逆材料一旦流出，复用口令的用户在其他站仍危险。防御叙事是唯一密码 + MFA。',
-      },
-      {
-        name: '零售与流媒体账户接管浪潮（模式课）',
-        year: '公开模式',
-        summary:
-          '行业报告反复描述「泄露对 → 登录 API → 账户资产」。课程只讲流量形态与风控信号，不涉及工具操作。',
-      },
+      { name: '大型站点泄露后的跨站接管潮', year: '2012 起', summary: '明文或可逆材料流出后，复用用户在其他站仍危险。' },
+      { name: '零售与流媒体账户接管', year: '公开模式', summary: '行业报告反复描述登录 API 上的成功接管与欺诈交易。' },
+      { name: '撞库与填充检测产品文献', year: '多年', summary: '风控文档把「高成功率的分布式登录」列为独立形态。' },
     ],
     architecture: {
-      caption: '信任边界：外部泄露域 ↛ 本站 IdP；本站再签发到应用',
+      caption: '外部泄露域不能自动进入本站身份边界',
       nodes: [
-        { id: 'leak-corp', label: '历史泄露方（外部）', role: 'infra' },
-        { id: 'attacker', label: '重放自动化', role: 'attacker' },
-        { id: 'idp', label: '本站认证服务', role: 'infra' },
-        { id: 'boundary', label: '本站身份边界', role: 'boundary' },
-        { id: 'app', label: '业务应用 / 钱包', role: 'asset' },
-        { id: 'botmgmt', label: 'Bot 管理与风险引擎', role: 'defender' },
+        { id: 'leak', label: '历史泄露方', role: 'infra' },
+        { id: 'att', label: '重放方', role: 'attacker' },
+        { id: 'idp', label: '本站认证', role: 'infra' },
+        { id: 'tb', label: '本站身份边界', role: 'boundary' },
+        { id: 'app', label: '业务 / 钱包', role: 'asset' },
+        { id: 'bot', label: 'Bot 与风险引擎', role: 'defender' },
       ],
       edges: [
-        { from: 'leak-corp', to: 'attacker', label: '凭据对流转（外部）' },
-        { from: 'attacker', to: 'idp', label: '跨站重放登录' },
-        { from: 'idp', to: 'boundary', label: '验密 + 风险分' },
-        { from: 'boundary', to: 'app', label: '会话' },
-        { from: 'idp', to: 'botmgmt', label: '挑战 / 拦截' },
+        { from: 'leak', to: 'att', label: '凭据对在外部流转' },
+        { from: 'att', to: 'idp', label: '跨站重放' },
+        { from: 'idp', to: 'tb', label: '验密 + 风险分' },
+        { from: 'tb', to: 'app', label: '会话' },
+        { from: 'idp', to: 'bot', label: '挑战 / 拦截' },
       ],
     },
+    telemetry: [
+      { source: '登录风控', indicator: '分布式来源且成功率高于基线', why: '重放旧对时成功比例不同于随机猜测。' },
+      { source: '泄漏情报', indicator: '本站用户命中泄漏语料', why: '二次伤害的前置信号。' },
+      { source: '账户', indicator: '登录后立刻改邮箱或收款信息', why: '接管后的欺诈动作。' },
+      { source: '客服', indicator: '「不是我」的登录工单上升', why: '用户侧证实。' },
+    ],
+    detectArch: {
+      caption: '缓解：唯一秘密、泄漏拒绝、MFA、Bot 管理、快速吊销',
+      nodes: [
+        { id: 'uniq', label: '密码管理器 / 唯一秘密', role: 'defender' },
+        { id: 'br', label: '泄漏秘密拒绝', role: 'defender' },
+        { id: 'mfa', label: 'MFA', role: 'defender' },
+        { id: 'bot', label: 'Bot 管理', role: 'defender' },
+        { id: 'tb', label: '身份边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'uniq', to: 'tb', label: '旧对在本站无效' },
+        { from: 'br', to: 'tb', label: '强制重置' },
+        { from: 'mfa', to: 'tb', label: '重放仍不够' },
+        { from: 'bot', to: 'tb', label: '提高自动化成本' },
+      ],
+    },
+    controlFailures:
+      '只宣传「改一次密码」却不启用 MFA；泄漏比对把明文交给不可信方；风控只封单一 IP，分布式来源仍畅通；营销活动登录高峰未做基线，误杀合法用户。',
     codeAnatomy: {
-      caption: '风控伪代码：登录前检查泄漏情报与异常设备（防御示意）',
-      language: 'pseudo',
-      snippet: [
-        'on LoginAttempt(user, secret, device):',
-        '  if IsPasswordInBreachCorpus(secret): deny + force_reset',
-        '  risk = Score(ip, device, velocity, geo)',
-        '  if risk high: step_up_MFA() or deny',
-        '  else: issue_session()',
-      ].join('\n'),
-      notes:
-        'IsPasswordInBreachCorpus 应用加盐哈希比对或隐私集合运算，避免明文入库。课堂聚焦策略，不实现情报源对接细节。',
+      caption: '风控决策日志（示意）',
+      language: 'log',
+      snippet: `login user=u17 device=unknown geo_delta=high bot_score=high breach_match=true\ndecision=force_reset+step_up\n# Never write the secret to the log`,
+      notes: '决策字段可审计，秘密本身不落日志。',
     },
     impactDeep:
-      '大规模账户接管、欺诈交易、客户信任崩塌，以及监管通报成本。对用户是身份盗用连锁反应；对平台是支持成本与品牌损害。同一批泄露口令可在数周内反复撞库，使「改一次密码」不足以止血。',
+      '大规模账户接管、欺诈交易、客户信任崩塌与监管通报。对用户是身份盗用连锁；对平台是支持成本与品牌损害。同一批泄露秘密可在数周内反复被重放，使一次性改密不足以止血。',
     defendDeep:
-      '密码管理器推广、泄漏口令拦截、全面 MFA、Bot 管理、异常登录通知与快速吊销。监控「高成功率分布式登录」曲线，并与营销活动基线对照以免误杀。',
-    objectives: [
-      '说明撞库与暴力 / 喷洒的机制差异',
-      '解释为何「别站泄露」会变成「本站事件」',
-      '列出至少三项产品级反撞库控制',
-    ],
+      '推广密码管理器与唯一秘密；拦截泄漏秘密；全面 MFA；Bot 管理；异常登录通知与快速吊销。监控高成功率的分布式登录，并与营销基线对照，避免误杀合法高峰。',
+    objectives: ['说明撞库与暴力/喷洒的差异', '解释别站泄露如何变成本站事件', '列出产品级反撞库控制'],
   },
 
   backdoor: {
     origin:
-      '后门指绕过正常鉴权路径的隐蔽入口——可能是被植入的远程控制通道，也可能是被故意留下的调试接口或错误的「临时」管理开关。本科应把「持久化访问」与「初始入侵」拆开讲：后门是信任被长期错置的状态。',
+      '后门是绕过正常鉴权路径的隐蔽入口：可能是被植入的控制通道，也可能是被留下的调试接口或「临时」管理开关。本科把持久化访问与初始入侵拆开：后门是信任被长期错置的状态。发现后若只结束进程、不重建密钥与基线，入口仍在。',
+    internals:
+      '正常访问走身份提供者：认证、授权、审计三件套同时生效。后门在这条路径之外另开入口：未登记的账户、未纳入密钥管理的凭据、未出现在镜像允许列表的监听，或被关闭的审计。因为使用频率可以很低，基于「当前活跃进程」的检测会漏掉休眠入口。配置漂移、密钥清单与监听清点，把「预期状态」版本化之后，旁路表现为偏离基线。失败点是组织默认「能登录的路径都已被 IdP 看见」。清除必须轮换所有可能被复制的信任材料，并从已知良好介质重建。',
+    internalsAnatomy: {
+      caption: '正规路径 vs 旁路',
+      language: 'text',
+      snippet: `normal = idp_auth AND authz AND audit\nbypass_signals = unknown_admin OR unmanaged_key OR listen_not_in_baseline OR audit_gap\n# Persistence can be idle; inventory drift is the durable signal`,
+      notes: '用基线偏离定义旁路，不讨论如何植入。',
+    },
     stages: [
-      {
-        name: '获得变更能力',
-        detail:
-          '通过供应链、凭据滥用、脆弱服务等先具备改配置或写文件的能力。本阶段不展开利用细节，只强调「变更权」是前提。',
-      },
-      {
-        name: '植入旁路入口',
-        detail:
-          '新增监听、隐藏账户、未记录的 SSH 密钥、网页管理开关等，使之后访问不再走正常 IdP。关键是审计轨迹断裂。',
-      },
-      {
-        name: '长期驻留与低频使用',
-        detail:
-          '入口可能数月不用，直到需要时再激活。低频使基于「活跃进程」的检测变难，配置漂移与证书/密钥清单更重要。',
-      },
-      {
-        name: '清除与重建信任',
-        detail:
-          '发现后不能只杀进程：须轮换密钥、重建镜像、审计所有特权路径，并从干净源恢复。',
-      },
+      { name: '获得变更能力', detail: '先具备改配置、写文件或管身份的权限。', defenderSees: '异常特权操作或供应链变更。' },
+      { name: '建立旁路入口', detail: '新增不走 IdP 的访问方式。', defenderSees: '未知管理员、未登记密钥、新监听。' },
+      { name: '低频驻留', detail: '入口可长期不用。', defenderSees: '配置漂移持续存在而业务无告警。' },
+      { name: '清除失败或重建', detail: '只杀进程会复发。', defenderSees: '清理后再次出现同类漂移。' },
     ],
     examples: [
-      {
-        name: '历史「预置管理通道」与调试接口事件（模式）',
-        year: '多起',
-        summary:
-          '公开事件多次显示硬编码维护口令或未文档化端口。课程教训：威胁建模必须包含「厂商/运维旁路」。',
-      },
-      {
-        name: '事件响应中的「第二入口」发现',
-        year: 'IR 常见',
-        summary:
-          'Mandiant 等公开报告常提醒：清理主后门后仍可能遗留额外账户或计划任务。原则课：假定多持久化点。',
-      },
+      { name: '预置维护通道与调试接口', year: '多起', summary: '硬编码维护秘密或未文档化管理面反复出现；威胁建模必须包含厂商/运维旁路。' },
+      { name: '事件响应中的第二入口', year: 'IR 常见', summary: '公开响应报告提醒：清理主入口后仍可能遗留额外账户或计划任务。' },
+      { name: '供应链更新中的隐蔽通道', year: '2020', summary: '受信任更新成为持久访问叙事之一，说明签名不等于行为正常。' },
     ],
     architecture: {
-      caption: '信任边界：正常 IdP→应用 路径 vs 隐蔽旁路（绕过边界）',
+      caption: '正规 IdP 路径与隐蔽旁路',
       nodes: [
         { id: 'user', label: '合法用户', role: 'victim' },
         { id: 'idp', label: '正规 IdP', role: 'infra' },
-        { id: 'boundary', label: '预期鉴权边界', role: 'boundary' },
+        { id: 'tb', label: '预期鉴权边界', role: 'boundary' },
         { id: 'app', label: '目标系统', role: 'asset' },
-        { id: 'attacker', label: '持有旁路者', role: 'attacker' },
-        { id: 'covert', label: '隐蔽入口', role: 'infra' },
+        { id: 'att', label: '持有旁路者', role: 'attacker' },
         { id: 'hunt', label: '配置/密钥猎捕', role: 'defender' },
       ],
       edges: [
         { from: 'user', to: 'idp', label: '正常登录' },
-        { from: 'idp', to: 'boundary', label: '断言' },
-        { from: 'boundary', to: 'app', label: '授权会话' },
-        { from: 'attacker', to: 'covert', label: '绕过 IdP' },
-        { from: 'covert', to: 'app', label: '未审计控制' },
-        { from: 'hunt', to: 'app', label: '基线比对 / 监听清点' },
+        { from: 'idp', to: 'tb', label: '断言并审计' },
+        { from: 'att', to: 'app', label: '绕过 IdP' },
+        { from: 'hunt', to: 'app', label: '基线比对' },
       ],
     },
+    telemetry: [
+      { source: '身份目录', indicator: '未走变更单的特权账户', why: '旁路常表现为多出来的主体。' },
+      { source: '密钥管理', indicator: '未登记的访问密钥', why: '凭据离开 KMS 仍可能有效。' },
+      { source: '主机基线', indicator: '监听或启动项不在允许列表', why: '休眠入口不一定有活跃会话。' },
+      { source: '审计管道', indicator: '管理操作缺少对应 IdP 登录', why: '访问未走预期边界。' },
+    ],
+    detectArch: {
+      caption: '缓解：黄金镜像、密钥纳入管理、配置基线、可信重建',
+      nodes: [
+        { id: 'img', label: '黄金镜像 / 允许列表', role: 'defender' },
+        { id: 'kms', label: '密钥轮换与清单', role: 'defender' },
+        { id: 'cfg', label: '配置即代码', role: 'defender' },
+        { id: 'reb', label: '可信介质重建', role: 'defender' },
+        { id: 'tb', label: '鉴权边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'img', to: 'tb', label: '限制可运行对象' },
+        { from: 'kms', to: 'tb', label: '让未登记凭据失效' },
+        { from: 'cfg', to: 'tb', label: '发现漂移' },
+        { from: 'reb', to: 'tb', label: '恢复可信根' },
+      ],
+    },
+    controlFailures:
+      '只结束可疑进程；不轮换密钥；日志只留本机；把「厂商默认维护账户」当成不可审计例外；重建时从可能已被改写的备份恢复。',
     codeAnatomy: {
-      caption: '防御向基线检查清单（文本示意）',
-      language: 'text',
-      snippet: [
-        '[ ] 本地特权账户清单 = 变更管理系统记录',
-        '[ ] 授权 SSH / API 密钥 = 硬件或 KMS 签发集合',
-        '[ ] 监听端口 = 镜像允许列表',
-        '[ ] 启动项 / 计划任务 = 已知软件清单',
-        '[ ] 对外管理面 = 零信任或已下线',
-      ].join('\n'),
-      notes:
-        '把「预期状态」版本化后，后门往往表现为漂移。课堂可做一次无害的配置漂移桌面推演。',
+      caption: '基线对照清单（示意）',
+      language: 'config',
+      snippet: `expected.admins = change_ticket_set\nexpected.keys = kms_issued_set\nexpected.listen = image_allowlist\nobserved - expected = drift  # investigate, do not auto-ignore vendor defaults`,
+      notes: '漂移是调查起点，不是自动结论。',
     },
     impactDeep:
-      '隐蔽入口使攻击者可在补丁与口令轮换之后仍回来。驻留时间拉长意味着数据被缓慢窃取、完整性被悄悄破坏，取证与恢复成本陡增。清理若不重建信任根（镜像、密钥、配置基线），后门可能被误判为「已清除」。',
+      '隐蔽入口使攻击者可在补丁与口令轮换之后仍回来。驻留拉长意味着数据被缓慢窃取、完整性被悄悄破坏，取证与恢复成本陡增。若清理不重建信任根，后门会被误判为已清除。',
     defendDeep:
-      '最小特权、黄金镜像、配置即代码、密钥轮换、EDR 与网络分段。狩猎关注意外监听、未知管理员、异常出站与「绕过 SSO 的本地账户」。事故后从可信介质重建，而非「消毒」。',
-    objectives: [
-      '用信任边界图区分正规路径与旁路',
-      '列出至少四类可审计的持久化表象',
-      '说明为何「只杀恶意进程」不足够',
-    ],
+      '最小特权、黄金镜像、配置即代码、密钥轮换、EDR 与分段。狩猎关注意外监听、未知管理员、异常出站与绕过单点登录的本地账户。事故后从可信介质重建，并轮换所有可能已暴露的信任材料。',
+    objectives: ['区分正规鉴权路径与旁路', '列出可审计的持久化表象', '说明为何只结束进程不够'],
   },
 
   'cyber-espionage': {
     origin:
-      '网络间谍活动以长期、隐蔽获取战略信息为目标，扰动性往往低于破坏性攻击。公开的 APT 战役报告（如 Mandiant 等）是本科可读的「模式文献」：关注目标选择、驻留与数据渗出的防御含义，而非工具配方。',
+      '网络间谍以长期、隐蔽获取战略信息为目标，扰动往往低于破坏性攻击。公开战役报告是本科可读的模式文献：目标选择、驻留、收集与渗出的防御含义。重点是身份、分段与可见性如何让「安静」变贵，而不是工具名称清单。',
+    internals:
+      '企业网络把邮件、文件、目录与云控制台连成一张信任图。间谍活动的失败点通常不是单一漏洞名称，而是：初始立足之后，横向移动所依赖的共享管理协议、过宽的服务账户、以及没有外送的日志。数据渗出常借用已允许的云存储或加密通道，使「有没有恶意软件家族名」变得次要。检测要把身份异常、非常规数据访问量、以及罕见的对内管理流量放在同一时间线上。分段与最小权限缩小可收集范围；日志保留决定事后能否还原路径。',
+    internalsAnatomy: {
+      caption: '信任图上的收集与渗出',
+      language: 'text',
+      snippet: `reach = initial_foothold × privilege × east_west_paths\nexfil_ok_if = channel already allowed AND volume looks like business\n# Detection joins identity, data-access volume, and rare admin protocols`,
+      notes: '讨论可达范围与已允许通道，不提供渗出手法。',
+    },
     stages: [
-      {
-        name: '目标与情报价值建模',
-        detail:
-          '外交、国防承包、尖端研发、新闻机构等「高价值数据」定义战役。防御方应先做数据分级与冠玉资产清单。',
-      },
-      {
-        name: '初始进入与身份落脚',
-        detail:
-          '公开报告常见钓鱼、供应链与未修漏洞等入口类型。教学只记类别与监测点，不展开利用链。',
-      },
-      {
-        name: '权限积累与内网静默移动',
-        detail:
-          '以合法管理工具与被盗凭据混入日常运维噪声。检测依赖行为基线与特权使用审计。',
-      },
-      {
-        name: '定向收集与缓慢渗出',
-        detail:
-          '按关键词/仓库选择性打包，渗出节奏刻意压低。DLP、出站代理与异常字节体积曲线是关键控制。',
-      },
+      { name: '选择目标并立足', detail: '针对特定组织的入口与初始权限。', defenderSees: '定向钓鱼或暴露面异常。' },
+      { name: '扩大可达范围', detail: '沿管理协议与服务账户移动。', defenderSees: '非常规时段的对内管理登录。' },
+      { name: '收集目标数据', detail: '访问与岗位无关的资料库。', defenderSees: '数据访问量与对象偏离基线。' },
+      { name: '经允许通道离开', detail: '外传混在正常云或加密流量中。', defenderSees: '罕见目的地或体积突变。' },
     ],
     examples: [
-      {
-        name: 'Mandiant APT 公开报告（模式文献）',
-        year: '多年',
-        summary:
-          '作为「战役生命周期」教材：入侵→驻留→横向→渗出。课堂讨论防御控制映射到各阶段，不复现入侵操作。',
-      },
-      {
-        name: '针对智库 / 记者的定向活动（概念）',
-        year: '公开报道',
-        summary:
-          '高价值通信与联络人图谱是典型目标。防御课：分区设备、高风险浏览隔离、强身份与加密沟通策略。',
-      },
+      { name: '长期潜伏的公开 APT 报告', year: '多年', summary: '行业报告反复描述驻留数月、以情报为目的；教训是日志保留与身份监控。' },
+      { name: '供应链作为进入叙事', year: '2020', summary: '受信任更新让边界假设失效，检测需覆盖更新后的行为。' },
+      { name: '云邮箱收集', year: '多年', summary: '邮箱规则与异常委托是常见可见信号。' },
     ],
     architecture: {
-      caption: '信任边界：外部身份 ↔ 内网冠玉数据区；渗出穿越数据边界',
+      caption: '情报目标走身份与数据信任图',
       nodes: [
-        { id: 'apt', label: '长期对手', role: 'attacker' },
-        { id: 'edge', label: '边界 / 邮箱网关', role: 'boundary' },
-        { id: 'corp', label: '企业内网身份域', role: 'infra' },
-        { id: 'crown', label: '冠玉数据区', role: 'asset' },
-        { id: 'data-boundary', label: '数据出境边界', role: 'boundary' },
-        { id: 'blue', label: '威胁狩猎 / DLP', role: 'defender' },
+        { id: 'att', label: '长期行动方', role: 'attacker' },
+        { id: 'ep', label: '立足点', role: 'victim' },
+        { id: 'id', label: '目录 / 服务账户', role: 'infra' },
+        { id: 'data', label: '战略数据', role: 'asset' },
+        { id: 'tb', label: '分段与最小权限', role: 'boundary' },
+        { id: 'soc', label: '身份+数据检测', role: 'defender' },
       ],
       edges: [
-        { from: 'apt', to: 'edge', label: '初始进入向量（类别）' },
-        { from: 'edge', to: 'corp', label: '落脚账户' },
-        { from: 'corp', to: 'crown', label: '特权访问' },
-        { from: 'crown', to: 'data-boundary', label: '选择性收集' },
-        { from: 'data-boundary', to: 'apt', label: '缓慢渗出' },
-        { from: 'blue', to: 'crown', label: '访问与出站监控' },
+        { from: 'att', to: 'ep', label: '立足' },
+        { from: 'ep', to: 'id', label: '扩大权限' },
+        { from: 'id', to: 'tb', label: '试图越过' },
+        { from: 'tb', to: 'data', label: '收集' },
+        { from: 'soc', to: 'id', label: '监视异常权限使用' },
       ],
     },
+    telemetry: [
+      { source: '身份', indicator: '服务账户在非常规主机登录', why: '横向移动的常见形态。' },
+      { source: '文件/邮箱审计', indicator: '访问对象与岗位基线偏离', why: '收集阶段的数据信号。' },
+      { source: '网络', indicator: '罕见管理协议东西向流量', why: '平坦网络上的移动。' },
+      { source: '代理/云', indicator: '外传体积或目的地突变', why: '渗出可能走已允许通道。' },
+    ],
+    detectArch: {
+      caption: '缓解：最小权限、分段、日志外送与长期保留、数据分类',
+      nodes: [
+        { id: 'least', label: '最小权限', role: 'defender' },
+        { id: 'seg', label: '东西向分段', role: 'defender' },
+        { id: 'log', label: '外送与长期保留', role: 'defender' },
+        { id: 'cls', label: '数据分类与访问审计', role: 'defender' },
+        { id: 'tb', label: '数据边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'least', to: 'tb', label: '缩小可收集范围' },
+        { from: 'seg', to: 'tb', label: '限制移动路径' },
+        { from: 'log', to: 'tb', label: '事后可还原' },
+        { from: 'cls', to: 'tb', label: '让异常访问可见' },
+      ],
+    },
+    controlFailures:
+      '日志只留数天，驻留超过保留期后无法还原；服务账户可登录所有工作站；敏感库与普通文件共享同一权限；只寻找已知恶意软件家族名。',
     codeAnatomy: {
-      caption: '长期驻留检测叙事字段（示意）',
+      caption: '联合时间线（示意）',
       language: 'log',
-      snippet: `access user=svc_backup resource=crown_jewel_repo action=read volume=unusual_hours
-identity path=vpn->jump->file_share mfa=ok but device=new_unmanaged
-# Quiet-loss narrative: authorized-looking paths, abnormal volume/time`,
-      notes: '间谍活动常伪装成合法访问；教学看「路径合理但量/时异常」，而不是寻找明显破坏。',
+      snippet: `idp svc_account host=unusual time=off_hours\nfile share=strategy objects=rare_for_role volume=high\nproxy dest=rare bytes=spike\n# Same window, three planes`,
+      notes: '把身份、数据与外传放在同一窗口阅读。',
     },
     impactDeep:
-      '竞争优势、谈判筹码、个人安全风险可能在数年后才显现。受害者往往「业务仍在运行」，因此商业连续性指标无法单独衡量损害。教学上要训练「安静失败」的发现能力：异常的数据访问与身份路径。',
+      '战略信息、知识产权或谈判材料被长期窃取，组织往往在很晚才发现。影响是机密性与竞争优势，而不一定是立即停机。日志保留不足会让调查无法回答「谁在何时看过什么」。',
     defendDeep:
-      '冠玉数据最小权限、特权访问工作站、网络分段、邮件与身份强认证、出站控制与狩猎剧本。把公开 APT 报告做成「控制差距检查表」，定期对照自家遥测是否覆盖各阶段。',
-    objectives: [
-      '用公开 APT 文献映射防御控制而非攻击步骤',
-      '定义本组织的冠玉数据与出境边界',
-      '区分间谍活动与勒索破坏在检测优先级上的差异',
-    ],
+      '最小权限与分段限制可达范围；身份与数据访问审计发现异常收集；日志外送并保留足够久；对高价值库单独监视。事件响应预置「假设已驻留」的狩猎问题，而不是只等勒索信。',
+    objectives: ['把间谍读成信任图上的可达范围', '说明日志保留为何是控制', '指出已允许通道上的外传检测'],
   },
 
   'insider-threats': {
     origin:
-      '内部威胁来自已在信任边界内侧的人——员工、承包商、特权厂商。斯诺登事件常被用作「原则课」：讨论的是权力、监督、最小权限与审计，而不是教人如何带出数据。恶意、过失与被胁迫三类动机应分开治理。',
+      '内部威胁来自已拥有合法权限的人：恶意滥用、被胁迫、或无意失误。难点是动作本身往往「被授权」，因此边界不是「有没有登录」，而是「这次使用是否符合职责与基线」。本科要把人事流程、权限模型与数据防泄漏放在同一张图上。',
+    internals:
+      '授权系统回答「这个主体此刻能否执行该操作」，通常不回答「这个操作是否仍符合其岗位」。内部风险因此落在使用模式：离职窗口的批量下载、非工作时间的特权查询、把数据放到个人存储。职责分离让单人无法独自完成高风险动作。用户行为分析需要谨慎：基线偏离是调查线索，不是自动定罪。失败点是把入职时授予的权限当成永久且无需再认证的信任，以及离职时权限回收慢于账户停用。',
+    internalsAnatomy: {
+      caption: '授权允许 ≠ 职责合理',
+      language: 'pseudo',
+      snippet: `allowed = authz(subject, action, object)\nreasonable = allowed AND role_baseline(subject, object) AND time_window_ok\n# Alert on allowed-but-unusual; investigate with HR process, not auto-punish`,
+      notes: '区分授权与合理性，强调调查流程。',
+    },
     stages: [
-      {
-        name: '合法授权存在',
-        detail:
-          '账号、徽章、VPN、代码仓库权限本就发放。问题从「如何进来」变成「如何约束已授权的行为」。',
-      },
-      {
-        name: '权限过度或职责冲突',
-        detail:
-          '身兼开发与生产变更、可同时读客户库与关审计，形成单人可完成的完整滥用链。',
-      },
-      {
-        name: '异常使用或外带路径',
-        detail:
-          '大批量查询、非工作时间访问、向个人云同步、打印/拍照等。过失场景则是误发邮箱与错误存储桶权限。',
-      },
-      {
-        name: '治理与关怀干预',
-        detail:
-          '技术控制之外还有 HR、法务与心理健康通道；对泄密举报者与被胁迫员工的制度设计属于安全文化。',
-      },
+      { name: '合法权限在手', detail: '主体能正常访问岗位资源。', defenderSees: '权限评审中的过度授权。' },
+      { name: '使用偏离职责', detail: '对象、时间或体积异常。', defenderSees: '批量下载、罕见库查询。' },
+      { name: '数据离开受控位置', detail: '个人邮箱、移动介质或个人云。', defenderSees: 'DLP 告警、USB 写入、外发附件。' },
+      { name: '人事与技术协同', detail: '需合规调查，避免误伤。', defenderSees: '离职未回收权限、共享账户无法归因。' },
     ],
     examples: [
-      {
-        name: '斯诺登与「内部人」课堂讨论（原则级）',
-        year: '2013',
-        summary:
-          '用于讨论特权访问、监督失灵与数据分级，不涉及具体外带手法。作业可写：若重设该环境，你会加哪些双重控制。',
-      },
-      {
-        name: '过失型内部事件（误配存储桶 / 误发）',
-        year: '多起',
-        summary:
-          '多数「内部」损害来自疏忽。课程强调预防差错：强制加密、对外分享默认拒绝、高危操作二次审批。',
-      },
+      { name: '离职前批量下载案例', year: '多年', summary: '公开诉讼与报道反复出现离职窗口的资料带走；教训是回收时效与下载基线。' },
+      { name: '共享管理员账户', year: '多年', summary: '无法归因使内部滥用与外部盗用难以区分。' },
+      { name: '无意误发与错误共享', year: '多年', summary: '内部威胁包含失误：过度分享链接同样造成泄露。' },
     ],
     architecture: {
-      caption: '信任边界：内部人 → 数据；控制点在授权、审计与出境',
+      caption: '已授权主体上的使用边界',
       nodes: [
-        { id: 'insider', label: '内部主体（员 / 商）', role: 'attacker' },
-        { id: 'idp', label: '企业 IdP', role: 'infra' },
-        { id: 'boundary-authz', label: '授权边界（RBAC/ABAC）', role: 'boundary' },
-        { id: 'data', label: '敏感数据存储', role: 'asset' },
-        { id: 'egress', label: '出境 / 外设边界', role: 'boundary' },
-        { id: 'ueba', label: 'UEBA / DLP / 审计', role: 'defender' },
+        { id: 'ins', label: '内部主体', role: 'victim' },
+        { id: 'authz', label: '授权系统', role: 'infra' },
+        { id: 'tb', label: '职责/基线边界', role: 'boundary' },
+        { id: 'data', label: '业务数据', role: 'asset' },
+        { id: 'dlp', label: 'DLP / 行为分析', role: 'defender' },
+        { id: 'hr', label: '人事与回收', role: 'defender' },
       ],
       edges: [
-        { from: 'insider', to: 'idp', label: '合法认证' },
-        { from: 'idp', to: 'boundary-authz', label: '角色断言' },
-        { from: 'boundary-authz', to: 'data', label: '查询 / 下载' },
-        { from: 'data', to: 'egress', label: '外带尝试' },
-        { from: 'ueba', to: 'data', label: '行为基线' },
-        { from: 'ueba', to: 'egress', label: '阻断 / 告警' },
+        { from: 'ins', to: 'authz', label: '合法登录' },
+        { from: 'authz', to: 'tb', label: '是否仍合理' },
+        { from: 'tb', to: 'data', label: '访问' },
+        { from: 'dlp', to: 'tb', label: '发现离开受控位置' },
+        { from: 'hr', to: 'authz', label: '及时回收' },
       ],
     },
+    telemetry: [
+      { source: '数据访问审计', indicator: '下载量相对岗位基线突增', why: '授权允许但职责异常。' },
+      { source: 'DLP', indicator: '敏感对象进入个人通道', why: '数据离开受控位置。' },
+      { source: 'IAM', indicator: '离职后权限仍有效', why: '回收滞后。' },
+      { source: '特权会话', indicator: '共享账户无法对应到人', why: '归因失败。' },
+    ],
+    detectArch: {
+      caption: '缓解：最小权限、职责分离、离职回收、DLP、可归因身份',
+      nodes: [
+        { id: 'least', label: '最小权限与定期评审', role: 'defender' },
+        { id: 'sod', label: '职责分离', role: 'defender' },
+        { id: 'off', label: '离职即时回收', role: 'defender' },
+        { id: 'dlp', label: 'DLP 与下载基线', role: 'defender' },
+        { id: 'tb', label: '使用边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'least', to: 'tb', label: '缩小可滥用范围' },
+        { from: 'sod', to: 'tb', label: '单人无法完成高风险' },
+        { from: 'off', to: 'tb', label: '关闭离职窗口' },
+        { from: 'dlp', to: 'tb', label: '发现离开' },
+      ],
+    },
+    controlFailures:
+      '权限只增不审；共享管理员账户；离职当天仍能访问邮箱；DLP 只看邮件不看云同步；行为分析直接触发惩罚而没有调查流程。',
     codeAnatomy: {
-      caption: '策略示意：高危数据操作需双人与会话录制',
-      language: 'config',
-      snippet: [
-        'policy.break_glass.require_two_person = true',
-        'policy.prod_db.select_star.max_rows = 1000',
-        'policy.export.to_personal_cloud = deny',
-        'audit.immutable = true',
-        'alert.on = mass_download OR off_hours_crown_jewel',
-      ].join('\n'),
-      notes:
-        '技术策略必须配套工单与紧急访问流程，否则业务会绕过控制形成影子通道。',
+      caption: '访问基线（示意）',
+      language: 'log',
+      snippet: `user=u9 role=analyst objects_accessed=rare_for_role bytes=baseline*N hour=off\ndlp channel=personal_cloud verdict=review\niam offboard_lag_hours=high`,
+      notes: '线索进入调查队列，并核对离职回收时效。',
     },
     impactDeep:
-      '内部人已越过网络边界，传统防火墙几乎无效。损害包括大规模隐私泄露、破坏完整性、知识产权流失，以及长期的信任与合规后果。误操作与恶意滥用的响应剧本不同，但最小权限对两者都有效。',
+      '内部滥用或失误可造成与外部入侵同等的数据泄露，且更难用「外部恶意软件」叙事解释。无法归因时，调查成本与法律风险上升。过度监控若缺少治理，也会伤害信任与合规。',
     defendDeep:
-      '最小权限、职责分离、即时（JIT）特权、不可篡改审计、DLP/出境控制、高危操作双人制。同时建设疏导与举报渠道，区分恶意与过失的响应剧本。',
-    objectives: [
-      '在图上标出「内部人→数据」边界与控制点',
-      '区分恶意 / 过失 / 胁迫三类治理手段',
-      '设计一条高危操作的双人审批流程',
-    ],
+      '最小权限与定期评审；职责分离；个人可归因账户；离职即时回收；DLP 覆盖邮件、终端与云同步。行为信号进入有人事与法务参与的调查流程，并区分恶意、胁迫与失误。',
+    objectives: ['区分授权允许与职责合理', '说明离职回收窗口', '指出共享账户的归因失败'],
   },
 
   'data-breach': {
     origin:
-      '数据泄露是结果状态：敏感数据在未授权情况下被访问或披露。原因可能是注入、钓鱼、错误配置、内部人等。本科教学应训练「结果→因果回溯」能力，并熟悉通知、取证与监管义务的防御侧工作流。把它当「模式终点」有助于理解为何前面 35 课最终都会汇入同一类业务后果。',
+      '数据泄露是敏感数据越出预定边界的结果，而不是单一技术手法。它可以由注入、失窃会话、内部滥用或配置错误通向同一结局。本科把泄露读成「数据分类、访问路径、存储保护与披露义务」四件事，并区分暴露、访问与确认外传。',
+    internals:
+      '数据在存储时有加密与密钥边界，在传输时有通道边界，在使用时有授权与审计边界。配置错误的对象存储、过宽的查询接口、备份拷到不受控位置，都会让「未授权读取」变得像普通访问。检测要回答三个不同问题：数据是否对不该看的人可见；是否已被读取；是否已离开组织。披露与通知时限是法律与信任问题，技术团队需预置「我们能证明什么」。失败点是把「数据库在内网」当成充分保护，以及没有数据分类就无法判断事件等级。',
+    internalsAnatomy: {
+      caption: '暴露 / 访问 / 外传三分',
+      language: 'text',
+      snippet: `exposed = reachable_without_intended_authz\naccessed = audit shows read by unexpected subject\nexfiltrated = copy left controlled storage\n# Incident severity and notification depend on which state is proven`,
+      notes: '用状态区分事件等级，不讨论如何读取数据。',
+    },
     stages: [
-      {
-        name: '数据资产与分类不清',
-        detail:
-          '不知道敏感字段在哪、备份在哪、谁能导出，就无法圈定爆炸半径。清单是一切响应的前提。',
-      },
-      {
-        name: '控制失效组合',
-        detail:
-          '常是多因素叠加：过度授权 + 未加密静态数据 + 检测盲区。单一「漏洞」叙事往往过度简化。',
-      },
-      {
-        name: '未授权访问与外流',
-        detail:
-          '数据越过保密边界：被下载、同步到外部、或在公开索引中暴露。时间戳与访问日志决定能否重建时间线。',
-      },
-      {
-        name: '遏制、评估、通知、改进',
-        detail:
-          '关通道、轮换密钥、评估个人影响、依法通知、修复根因。表项课：把 IR 与法务模板提前写好。',
-      },
+      { name: '边界失效', detail: '配置、漏洞、身份或内部路径打开。', defenderSees: '公开暴露扫描、异常授权。' },
+      { name: '数据被读取', detail: '未授权主体接触记录。', defenderSees: '查询审计中的异常主体或体积。' },
+      { name: '拷贝离开', detail: '数据进入不受控存储或通道。', defenderSees: '外传体积、未知目的地。' },
+      { name: '发现与披露', detail: '组织确认范围并履行通知。', defenderSees: '日志缺口导致无法证明范围。' },
     ],
     examples: [
-      {
-        name: 'Equifax 泄露后果讨论',
-        year: '2017',
-        summary:
-          '焦点放在影响规模、信用监控与补丁治理失败的组织教训，而非漏洞利用细节。',
-      },
-      {
-        name: 'Capital One 泄露后果讨论',
-        year: '2019',
-        summary:
-          '公开材料常强调云侧错误配置与元数据服务风险。课堂映射到「云责任共担」与配置基线，不演示利用。',
-      },
+      { name: 'Equifax', year: '2017', summary: '已知缺陷未及时修补导致大规模个人数据泄露，凸显补丁与暴露面。' },
+      { name: '公开云存储配置错误', year: '多年', summary: '对象存储未限制公开读取，数据在「无人入侵」时已暴露。' },
+      { name: '医疗机构泄露通报', year: '多年', summary: '说明分类、通知义务与业务连续性同时受考。' },
     ],
     architecture: {
-      caption: '信任边界：应用/存储 ↔ 外部世界；泄露=数据穿越保密边界',
+      caption: '数据在存储、传输、使用三处都有边界',
       nodes: [
-        { id: 'clients', label: '客户 / 用户', role: 'victim' },
-        { id: 'app', label: '业务应用', role: 'infra' },
-        { id: 'store', label: '敏感数据存储', role: 'asset' },
-        { id: 'conf-boundary', label: '保密边界', role: 'boundary' },
-        { id: 'attacker', label: '未授权获取方', role: 'attacker' },
-        { id: 'ir', label: '事件响应 + 法务', role: 'defender' },
+        { id: 'data', label: '敏感数据', role: 'asset' },
+        { id: 'store', label: '存储/备份', role: 'infra' },
+        { id: 'app', label: '应用查询面', role: 'infra' },
+        { id: 'tb', label: '分类与授权边界', role: 'boundary' },
+        { id: 'att', label: '未授权读取方', role: 'attacker' },
+        { id: 'gov', label: '审计与披露', role: 'defender' },
       ],
       edges: [
-        { from: 'clients', to: 'app', label: '正常业务' },
-        { from: 'app', to: 'store', label: '授权读写' },
-        { from: 'store', to: 'conf-boundary', label: '应被拦住' },
-        { from: 'attacker', to: 'conf-boundary', label: '穿越/绕过' },
-        { from: 'conf-boundary', to: 'attacker', label: '数据外流' },
-        { from: 'ir', to: 'store', label: '取证与轮换' },
+        { from: 'store', to: 'tb', label: '加密与访问控制' },
+        { from: 'app', to: 'tb', label: '查询授权' },
+        { from: 'att', to: 'tb', label: '试图越过' },
+        { from: 'tb', to: 'data', label: '保护对象' },
+        { from: 'gov', to: 'tb', label: '证明谁读过' },
       ],
     },
+    telemetry: [
+      { source: '暴露面扫描', indicator: '敏感存储对公网可读', why: '暴露本身已是事件。' },
+      { source: '数据库/对象审计', indicator: '异常主体或体积的读取', why: '区分暴露与已访问。' },
+      { source: 'DLP/代理', indicator: '敏感类型外传', why: '确认是否离开组织。' },
+      { source: '密钥与加密', indicator: '静态数据未加密或密钥与数据同处', why: '失窃介质上的保护失效。' },
+    ],
+    detectArch: {
+      caption: '缓解：分类、最小暴露、加密、审计、披露预案',
+      nodes: [
+        { id: 'cls', label: '数据分类', role: 'defender' },
+        { id: 'exp', label: '关闭公开暴露', role: 'defender' },
+        { id: 'enc', label: '静态与传输加密', role: 'defender' },
+        { id: 'aud', label: '读取审计', role: 'defender' },
+        { id: 'tb', label: '数据边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'cls', to: 'tb', label: '知道保护什么' },
+        { from: 'exp', to: 'tb', label: '减少可见面' },
+        { from: 'enc', to: 'tb', label: '失窃后仍难读' },
+        { from: 'aud', to: 'tb', label: '证明范围' },
+      ],
+    },
+    controlFailures:
+      '没有分类，所有库按同一等级处理；审计未开启，无法回答是否被读；备份放在与生产相同的权限域；发现暴露后先删证据再调查。',
     codeAnatomy: {
-      caption: '事件记录字段清单（教学用，非工具输出）',
-      language: 'text',
-      snippet: [
-        'what_data_classes: [PII, financial, auth_secrets]',
-        'systems_touched: […]',
-        'earliest_evidence_ts / latest_evidence_ts',
-        'encryption_at_rest: yes|no|partial',
-        'keys_possibly_exposed: yes|no',
-        'notification_clock_started: date',
-      ].join('\n'),
-      notes:
-        '本科作业可模拟填写此表，训练「影响评估」而非攻击。',
+      caption: '事件状态记录（示意）',
+      language: 'log',
+      snippet: `store=customer-export public_read=true\naudit enabled=false  # cannot prove accessed vs only exposed\nclassification=pii\n# Preserve logs, close exposure, then assess notification`,
+      notes: '先固定证据与关闭暴露，再判断披露范围。',
     },
     impactDeep:
-      '对个人：身份盗用与长期欺诈风险。对组织：监管罚款、诉讼、股价与品牌、二次撞库浪潮。Equifax/Capital One 级事件表明「修补速度与云配置治理」是董事会议题。',
+      '个人数据、商业秘密或受监管记录越界，带来法律通知、客户信任与业务中断。若无法证明访问范围，组织往往只能按最坏情况披露。备份与日志若一并暴露，恢复与调查同时受损。',
     defendDeep:
-      '数据清单与分类、静态/传输加密、密钥管理、最小权限、持续配置审计、可演练的通知与取证流程。泄露后优先假设凭据与会话已污染并轮换。把「谁能导出什么」做成可查询控制，而不是事后拼日志。',
-    objectives: [
-      '把「泄露」建模为结果而非单一攻击类型',
-      '能填写影响评估最小字段集',
-      '对照公开大案总结组织级根因（流程/配置）',
-    ],
+      '先做数据分类；关闭不必要的公开暴露；静态与传输加密且密钥分离；开启读取审计并保留；预置披露与客户沟通预案。把「暴露、已读、已外传」分开写进事件单。',
+    objectives: ['区分暴露、访问与外传', '说明分类如何决定事件等级', '指出审计缺失时无法证明范围'],
   },
 
   'watering-hole': {
     origin:
-      '水坑攻击借用生态学隐喻：不追单个猎物，而污染猎物必经的「水源」——目标群体常访问的网站。对记者、人权工作者或特定行业门户的概念案例，用于理解「共享信任」如何被武器化；本站只讲影响与浏览隔离策略。',
+      '水坑攻击不直接给目标发诱饵，而是污染目标群体经常访问的站点，等待他们自己到来。它利用的是「常去的地方默认可信」。本科把它读成：浏览器与站点的信任，被第三方脚本、被攻破的 CMS 或供应链内容改写。',
+    internals:
+      '浏览器加载页面时，会一并拉取脚本、框架与广告等子资源。站点运营者对主站有控制，但对部分子资源只有「嵌入」关系。若目标群体的访问习惯可被观察，污染他们共同的信息源，就等于在必经之路上放置不可信内容。失败点是终端把「熟悉的站点」当成内容完整性的证明，以及组织未限制浏览器可执行的来源。检测要看代理日志中目标群体访问后的异常子资源、终端上的浏览器利用迹象，以及站点完整性监控。',
+    internalsAnatomy: {
+      caption: '页面信任 vs 子资源完整性',
+      language: 'text',
+      snippet: `page.trust_user_feels = familiar_site\nbrowser.loads = html ∪ scripts ∪ third_party\nintegrity_ok = each_script origin allowed AND hash/signature policy\n# Familiar hostname does not prove every subresource`,
+      notes: '讨论子资源与完整性，不提供站点入侵方法。',
+    },
     stages: [
-      {
-        name: '圈定共同访问习惯',
-        detail:
-          '行业论坛、地区新闻站、插件市场等成为交汇点。防御方可盘点「高风险员工的高频第三方站」。',
-      },
-      {
-        name: '第三方站或脚本供应链被破坏',
-        detail:
-          '站点本身或其所加载的广告/分析脚本被篡改，使访客在正常浏览中加载恶意内容。重点是第三方脚本信任。',
-      },
-      {
-        name: '访客浏览器落入攻击面',
-        detail:
-          '未打补丁的浏览器/插件放大风险。机制课强调补丁与隔离，不描述利用内容。',
-      },
-      {
-        name: '组织侧缩小爆炸半径',
-        detail:
-          '高风险角色使用隔离浏览器、强制更新、DNS/HTTP 过滤与脚本允许列表，降低「一次访问=全盘沦陷」概率。',
-      },
+      { name: '识别共同访问习惯', detail: '目标群体反复访问某些站点。', defenderSees: '威胁情报中的行业站点预警。' },
+      { name: '站点或子资源被改写', detail: '常去之处不再只返回预期内容。', defenderSees: '站点完整性哈希变化、异常第三方脚本。' },
+      { name: '目标访问并加载', detail: '用户按日常习惯打开页面。', defenderSees: '代理日志中群体集中访问后终端告警。' },
+      { name: '终端后续动作', detail: '会话、下载或后续控制。', defenderSees: '浏览器异常子进程、新持久化。' },
     ],
     examples: [
-      {
-        name: '针对记者 / 公民社会站点的水坑（概念课）',
-        year: '公开报道模式',
-        summary:
-          '用于讨论高风险职业的浏览隔离与设备分身，不复现任何站点篡改步骤。',
-      },
-      {
-        name: '行业门户与插件生态风险',
-        year: '模式',
-        summary:
-          '当整行业依赖同一门户时，单点污染可批量命中。采购与监控第三方可用性成为集体防御问题。',
-      },
+      { name: '行业站点水坑公开报告', year: '多年', summary: '针对特定行业门户的污染反复出现；教训是熟悉站点仍需脚本策略。' },
+      { name: '第三方脚本供应链', year: '多年', summary: '主站完好但被嵌入脚本被改，说明完整性边界在子资源。' },
+      { name: '浏览器漏洞窗口', year: '多年', summary: '未打补丁的浏览器在访问被污染页时风险更高。' },
     ],
     architecture: {
-      caption: '信任边界：第三方站点/脚本 → 访客浏览器 → 企业端点',
+      caption: '常去站点上的子资源信任',
       nodes: [
-        { id: 'attacker', label: '对手', role: 'attacker' },
-        { id: 'site', label: '目标群体常访站点', role: 'infra' },
-        { id: 'script-boundary', label: '第三方脚本信任边界', role: 'boundary' },
-        { id: 'browser', label: '访客浏览器', role: 'victim' },
-        { id: 'endpoint', label: '企业端点', role: 'asset' },
-        { id: 'isolation', label: '隔离浏览 / 补丁管理', role: 'defender' },
+        { id: 'grp', label: '目标群体', role: 'victim' },
+        { id: 'site', label: '常访站点', role: 'infra' },
+        { id: 'sub', label: '子资源/第三方', role: 'infra' },
+        { id: 'att', label: '污染方', role: 'attacker' },
+        { id: 'tb', label: '浏览器执行边界', role: 'boundary' },
+        { id: 'pol', label: '脚本策略/补丁', role: 'defender' },
       ],
       edges: [
-        { from: 'attacker', to: 'site', label: '污染站点或依赖' },
-        { from: 'site', to: 'script-boundary', label: '页面+脚本' },
-        { from: 'script-boundary', to: 'browser', label: '执行上下文' },
-        { from: 'browser', to: 'endpoint', label: '会话/文件影响' },
-        { from: 'isolation', to: 'browser', label: '隔离配置' },
+        { from: 'att', to: 'site', label: '改写内容或嵌入' },
+        { from: 'att', to: 'sub', label: '污染子资源' },
+        { from: 'grp', to: 'site', label: '日常访问' },
+        { from: 'site', to: 'tb', label: '加载子资源' },
+        { from: 'pol', to: 'tb', label: '限制执行来源' },
       ],
     },
+    telemetry: [
+      { source: '代理', indicator: '群体访问后出现新的第三方脚本主机', why: '子资源集合突变。' },
+      { source: '站点监控', indicator: '页面或脚本哈希偏离', why: '常访站点完整性失败。' },
+      { source: '终端', indicator: '浏览器异常子进程', why: '执行边界被越过。' },
+      { source: '补丁', indicator: '浏览器版本落后', why: '窗口期风险更高。' },
+    ],
+    detectArch: {
+      caption: '缓解：浏览器隔离与补丁、脚本策略、站点完整性、代理可见性',
+      nodes: [
+        { id: 'pat', label: '浏览器补丁', role: 'defender' },
+        { id: 'csp', label: '脚本/扩展策略', role: 'defender' },
+        { id: 'fim', label: '关键站点监控', role: 'defender' },
+        { id: 'prx', label: '代理解析子资源', role: 'defender' },
+        { id: 'tb', label: '执行边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'pat', to: 'tb', label: '缩小缺陷窗口' },
+        { from: 'csp', to: 'tb', label: '限制可执行来源' },
+        { from: 'fim', to: 'tb', label: '发现常访站点被改' },
+        { from: 'prx', to: 'tb', label: '看见子资源突变' },
+      ],
+    },
+    controlFailures:
+      '认为「我们自己的站点没事」就忽略员工常去的行业站；浏览器长期不更新；允许任意扩展；代理不记录最终子资源主机。',
     codeAnatomy: {
-      caption: '内容安全策略（CSP）防御示意：收紧脚本来源',
-      language: 'http',
-      snippet: [
-        'Content-Security-Policy:',
-        "  default-src 'self';",
-        "  script-src 'self' https://cdn.example-trusted.tld;",
-        "  object-src 'none';",
-        '  report-uri /csp-report;',
-      ].join('\n'),
-      notes:
-        'CSP 不能代替补丁，但能降低被注入脚本的执行面。课堂对比「开放 CDN」与「允许列表」的运维成本。',
+      caption: '代理与完整性对照（示意）',
+      language: 'log',
+      snippet: `user_group=research site=industry-portal.example\nnew_third_party_host=unexpected.js.example\nbrowser_child_process=unexpected\n# Familiar site + new subresource + odd child process`,
+      notes: '把群体习惯、子资源与终端信号放在一起。',
     },
     impactDeep:
-      '一次污染可命中多个互不认识的受害者，且用户未点击可疑邮件，安全感被「日常浏览」消解。对记者等群体可能危及人身与线人安全。组织侧还要假设行业门户与常用工具站可能成为共享风险。',
+      '特定行业或团队在不知情下成为目标，初始访问看起来像日常浏览。后续可导致会话失窃、终端失陷或情报收集。因为入口是「常去的站点」，用户警惕性低于陌生邮件。',
     defendDeep:
-      '浏览器与插件快速补丁、高风险角色远程隔离浏览器、DNS 过滤、脚本允许列表与第三方风险监测。对关键站点做可用性与完整性监测（证书、资源哈希变化）。',
-    objectives: [
-      '解释水坑与钓鱼在「信任来源」上的差异',
-      '画出站点→浏览器→端点的信任链',
-      '为高风险岗位提出隔离浏览方案要点',
-    ],
+      '保持浏览器与插件更新；限制扩展与脚本来源；对高风险浏览使用隔离；代理记录最终子资源；关注行业站点完整性通告。不要把熟悉主机名当成内容可信的充分条件。',
+    objectives: ['说明熟悉站点不等于子资源可信', '指出浏览器补丁与脚本策略', '用群体访问习惯解释检测难点'],
   },
 
   'supply-chain': {
     origin:
-      '供应链攻击把信任从「我直接防护的系统」转移到「我依赖的厂商、库、更新通道」。SolarWinds（2020）、3CX、Codecov、以及 XZ Utils 未遂事件，是本科讨论「传递信任」的标准案例：关注爆炸半径与客户侧可做的验证，而非上游入侵配方。',
+      '供应链攻击攻破你所信任的软件、更新、库或服务商，再借这条信任通道进入客户。客户按正规流程安装「已签名」的东西，边界在上游就已经失守。本科要讲清：签名证明来源与完整性未被篡改到发布点，并不证明发布点内部的构建过程可信。',
+    internals:
+      '软件交付链包括源码、构建系统、签名密钥、更新通道与依赖仓库。客户侧的信任锚通常是「厂商签名 + 官方通道」。若构建或签名环境被改写，客户看到的仍是合法签名。SBOM 让组织知道自己运行哪些组件，从而在上游通告时能回答「我们是否受影响」。失败点是把供应商审计问卷当成持续验证，以及更新后不观察新版本的行为。检测看：更新后的异常网络与进程、构建产物哈希与供应商公告不一致、以及依赖解析到非预期仓库。',
+    internalsAnatomy: {
+      caption: '签名信任 vs 构建信任',
+      language: 'text',
+      snippet: `customer_accepts = signature_valid AND channel_official\n# signature_valid proves bits match what the signing key released\n# it does not prove the build system was uncompromised\ninventory = sbom_components ∩ running_assets`,
+      notes: '区分签名验证与构建完整性，不提供篡改更新的方法。',
+    },
     stages: [
-      {
-        name: '依赖被纳入信任集',
-        detail:
-          '软件更新、CI 机密、开源库、托管服务一旦被默认信任，其安全状态成为你的安全状态。SBOM 与供应商分级是起点。',
-      },
-      {
-        name: '上游构建/分发被破坏',
-        detail:
-          '公开案例显示：构建系统、更新签名链或维护者账户可成为杠杆。教学聚焦「哪一段信任断了」。',
-      },
-      {
-        name: '恶意更新沿信任通道下行',
-        detail:
-          '客户按惯例安装「官方」更新，防御控制被合法通道绕过。检测须假设签名通过仍可能有问题——看行为。',
-      },
-      {
-        name: '客户侧遏制与上游协同',
-        detail:
-          '断开自动更新、隔离管理网、轮换可能被盗的机密、按厂商通告核验版本哈希，并审查横向影响。',
-      },
+      { name: '上游被改写', detail: '构建、签名、依赖或服务商控制面失守。', defenderSees: '供应商通告、异常构建访问。' },
+      { name: '客户按正规流程接受', detail: '签名与通道看起来合法。', defenderSees: '大规模同时更新到同一版本。' },
+      { name: '更新后行为偏离', detail: '新版本做出基线外动作。', defenderSees: '更新后罕见外连或新服务。' },
+      { name: '客户侧响应', detail: '需停用版本、轮换信任、通知下游。', defenderSees: '资产清单能否快速列出受影响主机。' },
     ],
     examples: [
-      {
-        name: 'SolarWinds 2020',
-        year: '2020',
-        summary:
-          '受污染的 IT 管理软件更新影响大量客户。教训：高特权管理工具是超高价值供应链节点；客户需网络分段与异常行为检测。',
-      },
-      {
-        name: 'Codecov 与 CI 机密',
-        year: '2021',
-        summary:
-          'CI 上传工具被篡改导致流水线机密风险。教训：CI 机密作用域最小化、定期轮换、校验安装完整性。',
-      },
-      {
-        name: '3CX 桌面应用供应链事件',
-        year: '2023',
-        summary:
-          '通信客户端分发链出问题，说明终端常用软件同样是供应链面。客户侧：只从核验渠道获取、启用 EDR 行为阻断。',
-      },
-      {
-        name: 'XZ Utils 后门植入未遂',
-        year: '2024',
-        summary:
-          '高层次讨论：开源维护者信任、测试钩子与发行打包链路。教训：关键库需要多人复核与发行版额外审计，不涉及复现补丁细节。',
-      },
+      { name: 'SolarWinds', year: '2020', summary: '受信任网络管理软件的更新成为进入叙事，推动构建安全与行为检测。' },
+      { name: '开源依赖投毒公开事件', year: '多年', summary: '仓库账户或包名混淆使构建拉到非预期组件。' },
+      { name: 'NotPetya 更新通道讨论', year: '2017', summary: '地区性软件更新被用于破坏性扩散，说明更新通道是高价值路径。' },
     ],
     architecture: {
-      caption: '信任边界：厂商构建/更新 → 客户环境；客户再托付到业务资产',
+      caption: '客户信任锚在上游发布点',
       nodes: [
-        { id: 'adversary', label: '上游对手', role: 'attacker' },
-        { id: 'vendor-build', label: '厂商构建与更新服务', role: 'infra' },
-        { id: 'vendor-boundary', label: '厂商→客户 信任边界', role: 'boundary' },
-        { id: 'customer-it', label: '客户 IT / 管理平面', role: 'infra' },
-        { id: 'biz', label: '客户业务资产', role: 'asset' },
-        { id: 'customer-blue', label: '客户检测与供应商风险管理', role: 'defender' },
+        { id: 'up', label: '供应商构建/签名', role: 'infra' },
+        { id: 'att', label: '改写上游者', role: 'attacker' },
+        { id: 'upd', label: '更新通道', role: 'infra' },
+        { id: 'tb', label: '客户信任锚', role: 'boundary' },
+        { id: 'cli', label: '客户系统', role: 'victim' },
+        { id: 'inv', label: 'SBOM / 行为基线', role: 'defender' },
       ],
       edges: [
-        { from: 'adversary', to: 'vendor-build', label: '破坏构建/分发' },
-        { from: 'vendor-build', to: 'vendor-boundary', label: '签名更新包' },
-        { from: 'vendor-boundary', to: 'customer-it', label: '自动/人工安装' },
-        { from: 'customer-it', to: 'biz', label: '高特权管理' },
-        { from: 'customer-blue', to: 'customer-it', label: '行为监控 / 分段' },
-        { from: 'customer-blue', to: 'vendor-boundary', label: '哈希核验 / 通告响应' },
+        { from: 'att', to: 'up', label: '改写发布物' },
+        { from: 'up', to: 'upd', label: '签名发布' },
+        { from: 'upd', to: 'tb', label: '客户验证签名' },
+        { from: 'tb', to: 'cli', label: '安装更新' },
+        { from: 'inv', to: 'cli', label: '清点组件并观察行为' },
       ],
     },
+    telemetry: [
+      { source: '资产/SBOM', indicator: '运行组件与版本清单缺失', why: '通告来了无法回答是否受影响。' },
+      { source: '更新系统', indicator: '同一窗口大量主机升到同一版本', why: '供应链事件的扩散形状。' },
+      { source: 'EDR/网络', indicator: '更新后出现基线外进程或外连', why: '签名合法但行为异常。' },
+      { source: '依赖解析', indicator: '包来自非预期仓库或哈希不符', why: '构建输入被替换。' },
+    ],
+    detectArch: {
+      caption: '缓解：供应商评估、SBOM、签名+行为、更新窗口监控',
+      nodes: [
+        { id: 'vr', label: '供应商与构建评估', role: 'defender' },
+        { id: 'sbom', label: 'SBOM 与资产绑定', role: 'defender' },
+        { id: 'sig', label: '签名验证', role: 'defender' },
+        { id: 'beh', label: '更新后行为基线', role: 'defender' },
+        { id: 'tb', label: '信任锚', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'vr', to: 'tb', label: '降低上游失守概率' },
+        { from: 'sbom', to: 'tb', label: '知道自己运行什么' },
+        { from: 'sig', to: 'tb', label: '拒绝未签名物' },
+        { from: 'beh', to: 'tb', label: '发现合法签名后的异常' },
+      ],
+    },
+    controlFailures:
+      '只验证签名、不观察更新后行为；没有 SBOM，通告来了靠人工翻服务器；依赖可从任意镜像拉取；紧急更新通道绕过全部检测。',
     codeAnatomy: {
-      caption: '客户侧核验清单（示意）',
-      language: 'text',
-      snippet: [
-        'sbom.present = true',
-        'update.source = vendor_official_channel_only',
-        'artifact.signature_valid = true',
-        'artifact.hash_matches_advisory = true',
-        'runtime.behavior_baseline = enforced',
-        'network.mgmt_plane_segmented = true',
-      ].join('\n'),
-      notes:
-        '签名通过仍要看行为：SolarWinds 级事件表明「合法通道」不是终点。分段限制管理平面横向是客户可控的关键补偿控制。',
+      caption: '更新后对照（示意）',
+      language: 'log',
+      snippet: `product=vendor-agent version=new signature=valid\nsbom_hit=true hosts_updated=many\npost_update outbound=rare dest=unexpected\n# Valid signature does not close the incident`,
+      notes: '签名通过后仍要看行为与清单。',
     },
     impactDeep:
-      '单一上游事件可同时打击成百上千客户，响应节奏被厂商通告牵制。机密泄露、后门驻留与信任崩塌使「重装一个软件」远远不够。需要库存（SBOM/供应商清单）、检测与快速隔离并行。',
+      '一次上游失守可同时影响大量客户，且客户很难单独完成供应商内部取证。影响面由「谁安装了该版本」决定，因此资产与组件清单直接决定响应速度。签名信任被滥用时，边界防火墙几乎帮不上忙。',
     defendDeep:
-      '供应商分级与合同安全条款、SBOM、签名与哈希核验、管理平面分段、EDR 行为检测、CI 机密最小化与轮换、开源关键依赖的监控与快速降级预案。接到通告后按版本矩阵排查，而不是凭感觉。',
-    objectives: [
-      '在架构图上标出厂商→客户信任边界',
-      '用 SolarWinds / 3CX / Codecov / XZ 对照不同断点',
-      '列出客户在无法审计上游源码时仍可做的补偿控制',
-    ],
+      '维护与资产绑定的 SBOM；验证签名并限制官方通道；对关键更新做分批与行为观察；评估供应商构建与签名保护；上游通告时能在小时级列出受影响主机并准备回滚。',
+    objectives: ['区分签名有效与构建可信', '说明 SBOM 如何加速响应', '指出更新后行为检测的必要性'],
   },
 }

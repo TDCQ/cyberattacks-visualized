@@ -1,492 +1,373 @@
 import type { AttackDepth } from '../lesson-depth-types.ts'
 
-/**
- * 社会工程类攻击的本科教学深度内容（防御 / 教育向）。
- * 只讲机制、信任边界、公开案例影响与防护要点，不含可操作攻击步骤。
- */
 export const socialDepth: Record<string, AttackDepth> = {
   phishing: {
-    objectives: [
-      '区分广撒网钓鱼与可信品牌仿冒的共性：紧迫感 + 假信任锚',
-      '在邮件头与 URL 中识别「看起来像、其实不是」的边界穿越信号',
-      '把报告流程与带外核实写成可执行的防御习惯，而非事后懊悔',
-    ],
     origin:
-      '「钓鱼」（phishing）一词约在 1990 年代中后期随互联网商业化出现，早期多见于伪造 ISP、银行或支付页面以骗取口令。其核心并非新密码学突破，而是把线下「假冒权威」搬到可规模复制的电子渠道：一封模板邮件可触达成千上万收件人。本科视角应把它理解为对「身份验证接口」的社会层绕过——攻击者跳过系统口令校验，直接诱导人把秘密交出去。',
+      '钓鱼把线下「假冒权威」搬到可规模复制的电子渠道。核心不是密码学突破，而是绕过系统校验，诱导人交出秘密或批准会话。本科应把它读成身份验证接口上的社会层失败。钓鱼把显示层身份与协议层身份拆开：用户看见品牌与紧迫措辞，网关与浏览器则应核对发件域对齐、最终主机与证书主体。规模化投递让「看起来像」成为默认攻击面。',
+    internals:
+      '邮件与消息系统把「显示名、品牌外观、链接文字」呈现给用户，而协议层另有一套身份：信封发件域、SPF/DKIM/DMARC 对齐、最终落地 URL 与证书主体。失败点是人脑用显示层做决策，而组织若未强制对齐检查，网关也会放过「看起来像」的信。OAuth 授权页本身可以是合法 IdP 界面，危险在于应用身份与权限范围被误判。会话一旦建立，后续滥用走的是正常登录通道。',
+    internalsAnatomy: {
+      caption: '显示层 vs 协议层身份',
+      language: 'text',
+      snippet: `display.from = "Payroll <payroll@trusted.example>"\nenvelope.from_domain = other.example\ndmarc = fail_or_unaligned\nfinal_url.host != brand_expected\n# Decision must use protocol identity, not display`,
+      notes: '教学生读头字段与最终主机，不提供伪造邮件写法。',
+    },
     stages: [
-      {
-        name: '选角与诱饵主题',
-        detail:
-          '选定可规模化的可信身份（银行、云盘、物流、HR、安全告警），并配以统一紧迫叙事：账户异常、包裹滞留、限期更新。此阶段目标是提高打开率，而非针对某一个人。',
-      },
-      {
-        name: '渠道投递',
-        detail:
-          '经电子邮件、短信、即时通讯或社交私信批量发出。防御教学关注投递基础设施留下的痕迹：发件域、回复路径、链接跳转链，而不是「如何写出更像真的信」。',
-      },
-      {
-        name: '信任锚呈现',
-        detail:
-          '受害者看到的是品牌 logo、熟悉用语与看似正确的显示名。真正的信任边界在「显示层」与「协议层」之间：显示名可伪造，而 From 域、DKIM/SPF 对齐、证书主体往往暴露不一致。',
-      },
-      {
-        name: '诱导交互',
-        detail:
-          '常见结果路径包括：在仿冒登录页输入凭据、批准异常 MFA 请求、下载看似无害的附件、或拨打假客服电话。机制层要记住：交互发生在用户已建立的错误信任之上。',
-      },
-      {
-        name: '凭证或会话失窃',
-        detail:
-          '攻击者获得口令、会话 Cookie、一次性验证码或重置令牌后，可接管邮箱、云控制台或财务系统。对组织而言，单点入口常成为横向移动的起点。',
-      },
-      {
-        name: '变现与扩线',
-        detail:
-          '后续可能是盗号滥发、数据窃取、商务邮件欺诈（BEC）或植入后续恶意软件。教学重点是「人机接口被骗」如何放大成业务与合规事故。',
-      },
+      { name: '模板与投递', detail: '批量发出紧迫叙事。', defenderSees: '相似主题突增、新发件域。' },
+      { name: '显示层呈现', detail: '品牌与显示名制造熟悉感。', defenderSees: 'DMARC 失败、显示名与域不一致。' },
+      { name: '诱导交互', detail: '登录、授权、下载或回拨。', defenderSees: '用户报告、代理记录最终 URL。' },
+      { name: '会话失窃', detail: '口令或令牌被用于真实服务。', defenderSees: '新设备登录、邮箱规则被改。' },
     ],
     examples: [
-      {
-        name: 'Google Docs 仿冒 OAuth 钓鱼浪潮',
-        year: '2017',
-        summary:
-          '大规模仿冒「共享 Google 文档」邀请，诱导用户授权恶意第三方应用读取邮箱。公开复盘强调：OAuth 授权弹窗本身合法，危险在于用户对应用身份与权限范围的误判；影响是通讯录与邮件内容的批量暴露风险。',
-      },
-      {
-        name: 'Twitter 高关注账户比特币诈骗串案',
-        year: '2020',
-        summary:
-          '多名公众人物与品牌账户发布虚假「加密货币加倍返还」帖文。调查侧重点是社工与内部工具滥用导致的账户接管，而非链上技术本身；教训是高信任公开渠道一旦被劫持，社会传播速度远超传统邮件。',
-      },
-      {
-        name: '企业邮箱仿冒与电汇欺诈模式（BEC 家族）',
-        year: '2010s–',
-        summary:
-          '公开执法通报中常见「假冒供应商改账」或「高管紧急汇款」模板。Ubiquiti 等案件常被教材引用为财务流程缺乏双人复核时的典型损失形态；教学价值在流程控制失效，而非某封具体邮件的复现。',
-      },
+      { name: 'Google Docs OAuth 钓鱼', year: '2017', summary: '合法授权页被滥用于诱导过度授权，教训在应用身份判断。' },
+      { name: 'Twitter 账户劫持诈骗', year: '2020', summary: '高信任公开渠道被接管后传播极快。' },
+      { name: 'BEC 电汇模式', year: '2010s+', summary: '财务流程缺少双人复核时的典型损失。' },
     ],
     architecture: {
-      caption: '广谱钓鱼中的信任边界：显示身份 vs 协议身份 vs 用户决策',
+      caption: '显示身份 / 协议身份 / 用户决策',
       nodes: [
-        { id: 'attacker', label: '攻击运营方', role: 'attacker' },
-        { id: 'smtp', label: '邮件/消息通道', role: 'infra' },
-        { id: 'mailbox', label: '收件人邮箱', role: 'boundary' },
-        { id: 'user', label: '用户判断', role: 'victim' },
-        { id: 'lookalike', label: '仿冒站点/授权页', role: 'attacker' },
-        { id: 'idp', label: '真实 IdP / 品牌服务', role: 'asset' },
-        { id: 'sec', label: '邮件安全与 SOC', role: 'defender' },
+        { id: 'att', label: '投递方', role: 'attacker' },
+        { id: 'mail', label: '邮件/消息通道', role: 'infra' },
+        { id: 'user', label: '收件人', role: 'victim' },
+        { id: 'tb', label: '身份判断边界', role: 'boundary' },
+        { id: 'idp', label: '真实登录/授权', role: 'asset' },
+        { id: 'gw', label: '邮件网关', role: 'defender' },
       ],
       edges: [
-        { from: 'attacker', to: 'smtp', label: '批量投递' },
-        { from: 'smtp', to: 'mailbox', label: '入站' },
-        { from: 'mailbox', to: 'user', label: '展示显示名' },
-        { from: 'user', to: 'lookalike', label: '点击/提交' },
-        { from: 'lookalike', to: 'attacker', label: '窃得秘密' },
-        { from: 'attacker', to: 'idp', label: '滥用合法会话' },
-        { from: 'sec', to: 'mailbox', label: '过滤/隔离/上报' },
+        { from: 'att', to: 'mail', label: '投递' },
+        { from: 'mail', to: 'user', label: '显示层' },
+        { from: 'user', to: 'tb', label: '是否交出秘密' },
+        { from: 'tb', to: 'idp', label: '真实会话' },
+        { from: 'gw', to: 'mail', label: '对齐与信誉检查' },
       ],
     },
+    telemetry: [
+      { source: '邮件网关', indicator: 'DMARC 失败或未对齐', why: '协议身份与显示身份分裂。' },
+      { source: '代理', indicator: '点击后最终主机异常', why: '文字链接与落地页可不一致。' },
+      { source: 'IdP', indicator: '新设备或新 OAuth 授权', why: '秘密被用于真实服务。' },
+      { source: '邮箱审计', indicator: '收件规则被改写', why: '接管后的持久化信号。' },
+    ],
+    detectArch: {
+      caption: '缓解：对齐检查、报告通道、抗钓鱼 MFA',
+      nodes: [
+        { id: 'dmarc', label: 'SPF/DKIM/DMARC', role: 'defender' },
+        { id: 'report', label: '一键报告', role: 'defender' },
+        { id: 'mfa', label: '抗钓鱼 MFA', role: 'defender' },
+        { id: 'tb', label: '决策边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'dmarc', to: 'tb', label: '过滤未对齐邮件' },
+        { from: 'report', to: 'tb', label: '把人变成传感器' },
+        { from: 'mfa', to: 'tb', label: '绑定真实源' },
+      ],
+    },
+    controlFailures:
+      '只做年度意识培训、网关不执行 DMARC 拒绝；用户转发原信而不是报告；短信 MFA 可被实时中继。',
     codeAnatomy: {
-      caption: '教学用：可疑入站邮件头片段（已脱敏，仅示「不一致」）',
-      language: 'http',
-      snippet: `From: "IT Helpdesk" <helpdesk@corp-support.example>
-Reply-To: reset-now@mailer-unrelated.example
-Return-Path: <bounce@altogether-different.example>
-Authentication-Results: mx.example;
-  spf=fail (sender IP not authorized);
-  dkim=fail; dmarc=fail (p=quarantine)
-Subject: [Urgent] Password expires in 2 hours
-`,
-      notes:
-        '本科练习：对照显示名「IT Helpdesk」与真实发件域、Reply-To、SPF/DKIM/DMARC 结果。fail/quarantine 不等于「一定是攻击」，但是否应触发人工复核与带外核实的强信号。切勿据此学习如何伪造头字段。',
+      caption: '消毒邮件头（教学字段）',
+      language: 'text',
+      snippet: `From: "Payroll" <payroll@trusted.example>\nReturn-Path: bounce@other.example\nAuthentication-Results: dmarc=fail\n# Hover/final URL host differs from brand`,
+      notes: '读对齐结果与最终主机，不讨论如何让检查通过。',
     },
     impactDeep:
-      '广谱钓鱼的组织级影响通常呈「漏斗」：大量投递 → 少量凭据失窃 → 个别高权限账户被接管 → 财务欺诈、数据泄露或勒索入口。对个人信息而言，一次成功登录可能连锁解锁关联邮箱、云盘与二次验证重置路径。声誉与合规成本往往高于单笔直接损失。',
+      '账户接管、电汇欺诈、后续入侵起点。单点邮箱失陷常扩散到通讯录与财务流程。账户接管、电汇欺诈与后续入侵常从一封被信以为真的信开始。邮箱失陷还会扩散到通讯录，把一次点击变成组织级事件。',
     defendDeep:
-      '防御以「验证信道分离」为轴：异常财务与权限请求必须电话/即时通讯已知号码确认；强制钓鱼抗性 MFA（优选硬件密钥或设备绑定）；部署 SPF/DKIM/DMARC 并监控对齐失败；安全意识训练配合一键举报；对 OAuth 第三方应用实施管理员审批与定期权限审计。发现可疑邮件应上报而非原样转发扩大暴露面。',
+      '带外核实；检查域名与最终 URL；报告而非转发；抗钓鱼 MFA；财务双人复核。带外核实敏感请求，检查最终 URL 与发件域，把可疑信报告给安全团队而不是转发。抗钓鱼 MFA 与财务双人复核把秘密被交出去之后的损失截住。',
+    objectives: ['区分显示层与协议层身份', '读懂 DMARC 失败的含义', '说明 OAuth 授权页为何仍可能被误用'],
   },
 
   'spear-phishing': {
-    objectives: [
-      '理解「个性化」为何提高成功率，却不改变信任边界检验方法',
-      '能从公开信息面（OSINT 可见层）解释攻击者如何拼出可信语境',
-      '把高价值角色（财务、IT 管理员、研发）的额外控制点讲清楚',
-    ],
     origin:
-      '鱼叉式钓鱼（spear phishing）是对广谱钓鱼的「精度升级」：同一社会工程原理，但目标从「任意有邮箱的人」收窄到特定个人、小组或职能角色。术语强调「瞄准」——攻击者投入时间收集职务、项目名、供应商关系与近期公开活动，使诱饵在语境上难以被一眼识破。对防守方而言，这意味着基于「通用模板」的过滤更易漏报，人的判断与流程控制权重上升。',
+      '鱼叉式钓鱼把广谱模板收窄到特定个人或团队，用职务、项目与供应商关系降低怀疑。过滤更易漏报，流程控制权重上升。鱼叉式钓鱼用职务、项目与供应商关系降低怀疑。网关擅长抓大规模重复内容，对低量、高语境的信件召回更差，因此敏感动作必须离开收件箱。',
+    internals:
+      '组织通讯录、公开履历与外包关系构成「可被检索的上下文图」。鱼叉消息的可信度来自这些真实碎片，而不是更复杂的恶意代码。邮件网关的信誉模型擅长抓大规模重复内容，对「只发给财务三人、引用真实项目名」的信件召回更差。失败点是：敏感动作（改收款账户、开邮箱规则、下载「合同」）只依赖一封看起来合理的信。带外核实与双人控制把决策从收件箱移到另一条通道。',
+    internalsAnatomy: {
+      caption: '上下文图与动作门槛',
+      language: 'text',
+      snippet: `context = role ∪ project ∪ vendor_relationship\nmail.looks_plausible = uses(context)\n# Sensitive action requires second channel + second person\n# Failure: plausible mail alone authorizes payment or access`,
+      notes: '讨论动作门槛，不讨论如何收集上下文。',
+    },
     stages: [
-      {
-        name: '目标选择与价值评估',
-        detail:
-          '优先接触能解锁资金、源代码、客户数据或特权账户的角色。教学上强调「资产邻近性」：谁离皇冠宝石最近，谁越可能成为鱼叉目标。',
-      },
-      {
-        name: '公开语境拼装',
-        detail:
-          '利用官网、招聘帖、社交媒体、新闻稿与会议日程等公开材料，拼出姓名、汇报线、正在进行的项目或供应商名称。此阶段讨论的是信息暴露面管理，而非侦查操作手册。',
-      },
-      {
-        name: '高度贴合的叙事',
-        detail:
-          '邮件/消息会引用真实人名、工单号风格、会议主题或合同语境，降低「这是垃圾邮件」的直觉警报。机制上仍是错误信任，只是错误成本更高。',
-      },
-      {
-        name: '投递与信任建立',
-        detail:
-          '可能经商务邮件、LinkedIn、或已被攻陷的合作伙伴邮箱发出。若发件域本身合法（供应链被接管），传统域信誉信号会失效，需依赖行为与流程异常检测。',
-      },
-      {
-        name: '定向交互',
-        detail:
-          '目标被诱导批准权限、打开「合同」类附件、或在内部系统执行异常操作。与广谱钓鱼相比，转化率通常更高、检测窗口更短。',
-      },
-      {
-        name: '特权后果',
-        detail:
-          '成功后常直接进入凭证窃取、内部横向或商务欺诈。教学重点：个性化 ≠ 真实性；第二信道核实对高价值动作仍是硬要求。',
-      },
+      { name: '选定对象与语境', detail: '针对岗位与正在进行的工作。', defenderSees: '通常无技术信号，依赖人员报告。' },
+      { name: '高可信投递', detail: '个性化称呼与内部用语。', defenderSees: '网关可能判为正常；需看发件域对齐。' },
+      { name: '诱导敏感动作', detail: '改账户、开附件、授权应用。', defenderSees: '财务变更请求、新邮箱规则。' },
+      { name: '业务损失', detail: '资金或数据离开。', defenderSees: '异常付款、外发邮件。' },
     ],
     examples: [
-      {
-        name: 'RSA SecurID 相关鱼叉事件',
-        year: '2011',
-        summary:
-          '公开报道称员工收到伪装成招聘相关材料的定向邮件，后续与 SecurID 令牌体系相关的安全事件被广泛讨论。教材层面的教训是：对安全厂商自身员工的定向社工，可把信任从「人」传导到「认证基础设施」的风险认知上。',
-      },
-      {
-        name: 'APT 活动中的定向邮件入口（教学归类）',
-        year: '2010s–',
-        summary:
-          '多家安全厂商年度报告将鱼叉邮件列为国家级与犯罪团伙进入企业网络的常见初始向量之一。对本科生，重点是「定向 + 后续驻留」的链式风险，而不是具体家族或利用链复现。',
-      },
-      {
-        name: '财务岗定向改账欺诈',
-        year: '2010s–',
-        summary:
-          '公开案例中，攻击者常引用真实供应商名称与近期发票语境，要求修改收款账户。与广谱钓鱼相比，损失单笔金额往往更大，且更依赖「熟人语境」突破财务复核习惯。',
-      },
+      { name: 'RSA 相关鱼叉讨论', year: '2011', summary: '公开叙述中定向邮件作为进入叙事，推动高价值岗位加固。' },
+      { name: '供应商改账欺诈', year: '多年', summary: '个性化「更新银行信息」造成电汇损失。' },
+      { name: '研究机构定向邮件', year: '多年', summary: '针对项目组的诱饵说明个性化不等于真实。' },
     ],
     architecture: {
-      caption: '鱼叉式钓鱼：公开信息面 → 定向叙事 → 特权资产',
+      caption: '上下文可信 vs 动作授权',
       nodes: [
-        { id: 'osint', label: '公开信息面', role: 'infra' },
-        { id: 'attacker', label: '定向攻击者', role: 'attacker' },
-        { id: 'partner', label: '合作方邮箱(可信域)', role: 'boundary' },
-        { id: 'target', label: '特定员工', role: 'victim' },
-        { id: 'finance', label: '财务/特权系统', role: 'asset' },
-        { id: 'dlp', label: '行为检测与复核流', role: 'defender' },
+        { id: 'att', label: '定向投递', role: 'attacker' },
+        { id: 'ctx', label: '公开/内部语境', role: 'infra' },
+        { id: 'user', label: '目标员工', role: 'victim' },
+        { id: 'tb', label: '敏感动作边界', role: 'boundary' },
+        { id: 'fin', label: '付款/权限系统', role: 'asset' },
+        { id: 'ctl', label: '双人/带外控制', role: 'defender' },
       ],
       edges: [
-        { from: 'osint', to: 'attacker', label: '语境拼装' },
-        { from: 'attacker', to: 'partner', label: '或借道可信域' },
-        { from: 'attacker', to: 'target', label: '定向消息' },
-        { from: 'partner', to: 'target', label: '看似内部往来' },
-        { from: 'target', to: 'finance', label: '异常授权/操作' },
-        { from: 'dlp', to: 'finance', label: '双人复核/告警' },
+        { from: 'ctx', to: 'att', label: '提供真实碎片' },
+        { from: 'att', to: 'user', label: '个性化信件' },
+        { from: 'user', to: 'tb', label: '是否执行敏感动作' },
+        { from: 'ctl', to: 'tb', label: '第二通道核实' },
+        { from: 'tb', to: 'fin', label: '资金或权限' },
       ],
     },
+    telemetry: [
+      { source: '邮件', indicator: '低量、高个性化、新域', why: '广谱规则召回差。' },
+      { source: '财务系统', indicator: '收款账户变更', why: '鱼叉常瞄准付款主数据。' },
+      { source: '邮箱审计', indicator: '新转发规则', why: '接管后的隐蔽通道。' },
+      { source: '人员报告', indicator: '「这封信有点怪」', why: '定向攻击依赖人作为传感器。' },
+    ],
+    detectArch: {
+      caption: '缓解：动作门槛、带外核实、财务变更监控',
+      nodes: [
+        { id: 'oob', label: '带外核实', role: 'defender' },
+        { id: 'dual', label: '双人复核', role: 'defender' },
+        { id: 'mon', label: '主数据变更监控', role: 'defender' },
+        { id: 'tb', label: '动作边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'oob', to: 'tb', label: '换通道确认' },
+        { from: 'dual', to: 'tb', label: '第二人批准' },
+        { from: 'mon', to: 'tb', label: '发现账户被改' },
+      ],
+    },
+    controlFailures:
+      '网关「看起来正常」就放行；财务允许邮件单独改收款账户；高管助理被要求「不要声张」。',
     codeAnatomy: {
-      caption: '教学用：定向邮件主题行「语境贴合」示意（虚构脱敏）',
-      language: 'text',
-      snippet: `Subject: Re: Q3 vendor remittance — ACME PO-18422 (need updated W-9)
-From: "Alex Chen (AP)" <a.chen@partner-corp.example>
-To: finance-ops@your-org.example
-Body excerpt:
-  Hi Priya — following up on the ACME PO-18422 thread from Tuesday's
-  standup. Treasury asked us to confirm the beneficiary account before
-  Friday close. Can you reply with the latest remittance sheet?
-`,
-      notes:
-        '观察点：真实项目/采购单风格编号、熟人名字、时间压力与「回复即可」的低摩擦请求。防御练习是建立「改账/汇款必须走工单 + 二次确认」策略，而不是凭语感判断真伪。',
+      caption: '付款主数据变更审计（示意）',
+      language: 'log',
+      snippet: `vendor=ACME bank_account changed requested_via=email ticket=none\nsecond_approver=missing\n# Hold payment until out-of-band confirm`,
+      notes: '敏感主数据变更必须离开邮件通道。',
     },
     impactDeep:
-      '鱼叉成功后的影响往往「准而深」：直接命中财务出纳、域管、开发密钥保管者或高管助理。单次事件即可造成大额电汇损失、源代码泄露或长期隐蔽访问。相比广谱钓鱼，检测更依赖异常行为（非常规时间登录、异常收件人、首次见到的汇款路径）而非垃圾邮件分。',
+      '成功率高于广谱钓鱼；可导致定向恶意软件或资金损失。一次成功常对准财务改账、邮箱规则或特权访问，损失高于广谱钓鱼。通讯录与项目信息暴露会让后续诱饵更可信。',
     defendDeep:
-      '对高价值角色启用更严的邮件认证与身份保护（硬件 MFA、条件访问）；财务与权限变更强制双人控制与回调已知号码；限制社交媒体与官网暴露的内部流程细节；对「来自供应商」的异常请求验证供应商门户中的变更，而非仅信邮件线程；定期做定向模拟演练并复盘漏报原因。',
+      '个性化不等于真实；敏感动作换通道；财务双人复核；保护通讯录与项目信息暴露面。敏感动作换通道核实并做双人复核，监控收款主数据变更，保护通讯录与项目暴露面。培训强调「合理」不等于「可执行」。',
+    objectives: ['解释网关对低量定向信的局限', '把敏感动作移出邮件', '用财务审计发现改账'],
   },
 
   whaling: {
-    objectives: [
-      '说明捕鲸为何把「职级与审批权」本身当作攻击面',
-      '把 BEC / 假冒高管与普通钓鱼的控制差异讲清',
-      '设计「无单人可完成高风险动作」的组织控制',
-    ],
     origin:
-      '捕鲸（whaling）指针对「大鱼」——CEO、CFO、总法律顾问、董事会成员等高阶决策者——的高度定制社会工程。名称来自「鲸鱼」意象：目标少、价值高。它常与商务邮件欺诈（BEC）重叠，但教学上应单独强调：高管拥有例外审批权、对外代表权与文化上的「不便质疑」，这些组织特性本身会削弱常规安全控制。',
+      '捕鲸针对高管与财务负责人，用「来自最高层」或法律/并购叙事制造不可延误的压力。单次成功的金额与权限往往远高于普通钓鱼。捕鲸把职位权威当成压力源：助理与财务面对「最高层紧急请求」时，流程豁免比技术绕过更常见。本科要把特权操作门槛画成制度状态机。',
+    internals:
+      '高管邮箱与即时通讯是高权限身份的前端。许多组织对「老板来信」存在流程豁免：助理代批、财务怕延误、法务通道被绕过。身份系统里，高管账户往往能批准付款、导出报表或授权管理员。失败点是把职位权威当成认证因素。控制上，特权操作应要求硬件 MFA、职责分离与「任何紧急请求都可被延迟核实」的制度，而不是依赖秘书识别文风。制度上还要把即时通讯与个人邮箱纳入同一审批轨迹，因为豁免往往发生在正式邮件系统之外。监控应覆盖助理代执行与跳过的审批节点。',
+    internalsAnatomy: {
+      caption: '职位权威 ≠ 认证',
+      language: 'text',
+      snippet: `request.claims_executive = true\nrequest.urgent = true\n# Policy: urgency never waives MFA, dual control, or callback\n# Failure: assistant executes because "the CEO asked"`,
+      notes: '制度控制是捕鲸课的核心，不是文案识别技巧。',
+    },
     stages: [
-      {
-        name: '锁定决策权节点',
-        detail:
-          '识别能单独或快速推动资金划转、并购沟通、法律和解或系统特权变更的个人。目标选择逻辑是「权限图」而非「邮箱列表」。',
-      },
-      {
-        name: '高管语境建模',
-        detail:
-          '收集演讲、采访、旅行日程、董事会公开信息等，构造「正在闭门会议 / 出差中无法通话」等可信忙碌设定，压缩受害者的核实时间。',
-      },
-      {
-        name: '权威与保密压力',
-        detail:
-          '常见叙事包括保密收购、监管时限、董事会紧急决议。机制上利用职级服从与保密义务，抑制下属的质疑与上报。',
-      },
-      {
-        name: '高价值请求',
-        detail:
-          '直接指向电汇、礼品卡采购、W-2/员工数据导出、或特权账户变更。与广谱钓鱼「骗登录」相比，捕鲸更常跳过恶意软件阶段，直接骗「人执行业务动作」。',
-      },
-      {
-        name: '组织级兑现',
-        detail:
-          '一旦资金或数据按欺诈指令流出，追回窗口极短。影响评估应包含声誉、监管披露与保险理赔，而不只是单笔金额。',
-      },
+      { name: '瞄准高权限角色', detail: '选择能调动资金或数据的人。', defenderSees: '针对高管的异常来信报告。' },
+      { name: '权威+紧迫叙事', detail: '并购、诉讼、监管、保密。', defenderSees: '要求绕过常规流程的工单。' },
+      { name: '绕过控制', detail: '催促助理或财务立即执行。', defenderSees: '非标准付款路径、跳过审批。' },
+      { name: '高影响损失', detail: '大额资金或机密外流。', defenderSees: '异常电汇、大规模导出。' },
     ],
     examples: [
-      {
-        name: '假冒高管指令财务转账（BEC 典型模式）',
-        year: '2010s–',
-        summary:
-          'FBI/IC3 等公开通报长期将「CEO 欺诈」列为 BEC 高损类型：攻击者冒充高管要求财务紧急保密汇款。教学重点是缺失双人复核与回调验证时的流程崩塌。',
-      },
-      {
-        name: 'Ubiquiti 等公开讨论的电汇欺诈语境',
-        year: '2015',
-        summary:
-          '媒体与诉讼材料曾广泛讨论与供应商账户变更相关的大额损失叙事。无论具体技术细节如何，教材取其「财务信任链被社工打断」的组织教训。',
-      },
-      {
-        name: '高管社交账户被接管后的权威滥用',
-        year: '2020',
-        summary:
-          '与 Twitter 比特币诈骗串案同类：当公众或内部将「高管发言渠道」视为权威来源时，账户接管会迅速转化为社会信任攻击。捕鲸不一定只走邮箱。',
-      },
+      { name: '高管邮件电汇欺诈', year: '多年', summary: '公开执法中常见「保密紧急付款」。' },
+      { name: '并购/法律主题诱饵', year: '多年', summary: '利用真实商业节奏降低怀疑。' },
+      { name: '助理代执行模式', year: '多年', summary: '失败常发生在代理权限而非高管本人点击。' },
     ],
     architecture: {
-      caption: '捕鲸：职级权威穿越财务与法务控制边界',
+      caption: '权威压力 vs 特权操作门槛',
       nodes: [
-        { id: 'attacker', label: '冒充高管者', role: 'attacker' },
-        { id: 'exec', label: '真实高管身份表象', role: 'boundary' },
-        { id: 'assistant', label: '助理/财务执行人', role: 'victim' },
-        { id: 'treasury', label: '资金/敏感数据', role: 'asset' },
-        { id: 'policy', label: '双控与回调策略', role: 'defender' },
-        { id: 'bank', label: '外部银行通道', role: 'infra' },
+        { id: 'att', label: '假冒权威', role: 'attacker' },
+        { id: 'exec', label: '高管/助理', role: 'victim' },
+        { id: 'tb', label: '特权动作边界', role: 'boundary' },
+        { id: 'pay', label: '付款/导出', role: 'asset' },
+        { id: 'pol', label: '职责分离', role: 'defender' },
       ],
       edges: [
-        { from: 'attacker', to: 'exec', label: '伪造权威' },
-        { from: 'exec', to: 'assistant', label: '紧急保密指令' },
-        { from: 'assistant', to: 'treasury', label: '执行划转/导出' },
-        { from: 'treasury', to: 'bank', label: '不可逆支付' },
-        { from: 'policy', to: 'assistant', label: '强制二次确认' },
-        { from: 'policy', to: 'treasury', label: '金额阈值拦截' },
+        { from: 'att', to: 'exec', label: '紧迫权威请求' },
+        { from: 'exec', to: 'tb', label: '是否豁免流程' },
+        { from: 'pol', to: 'tb', label: '禁止豁免' },
+        { from: 'tb', to: 'pay', label: '高影响操作' },
       ],
     },
+    telemetry: [
+      { source: '财务', indicator: '非标准紧急付款', why: '捕鲸的业务落点。' },
+      { source: '邮件', indicator: '高管显示名+外部域', why: '显示层权威。' },
+      { source: 'IAM', indicator: '高管账户异常导出', why: '权限被滥用。' },
+      { source: '流程系统', indicator: '审批被跳过', why: '制度边界被穿越。' },
+    ],
+    detectArch: {
+      caption: '缓解：禁止豁免、双控、特权 MFA',
+      nodes: [
+        { id: 'pol', label: '无豁免政策', role: 'defender' },
+        { id: 'dual', label: '双人控制', role: 'defender' },
+        { id: 'mfa', label: '特权硬件 MFA', role: 'defender' },
+        { id: 'tb', label: '特权边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'pol', to: 'tb', label: '紧急也不例外' },
+        { from: 'dual', to: 'tb', label: '第二人' },
+        { from: 'mfa', to: 'tb', label: '强认证' },
+      ],
+    },
+    controlFailures:
+      '政策写了双控但「老板紧急」可口头豁免；助理拥有与高管同等付款权；监控不覆盖即时通讯。',
     codeAnatomy: {
-      caption: '教学用：假冒「保密汇款」短讯结构（虚构）',
-      language: 'text',
-      snippet: `From: "Jordan Lee, CEO" <j.lee@your-org-mail.example>
-To: ap-lead@your-org.example
-Subject: CONFIDENTIAL — board matter, act before 16:00
-
-I am in a closed session and cannot take calls.
-Engage outside counsel's escrow account for the amount we discussed.
-Do not loop others on email. Confirm once initiated.
-`,
-      notes:
-        '红旗教学清单：禁止讨论、拒绝通话、时间盒压迫、绕过抄送。正确响应是启动书面政策中的「高管资金请求验证剧本」，而不是在邮件线程里辩论真伪。',
+      caption: '付款审批轨迹（示意）',
+      language: 'log',
+      snippet: `payment amount=high requested_by=exec_assistant channel=chat urgent=true\napprovals=1 required=2 override=claimed_ceo\n# Block: urgency cannot reduce approval count`,
+      notes: '审计审批次数与豁免理由。',
     },
     impactDeep:
-      '捕鲸的损失曲线陡峭：单次成功即可造成数百万级资金转移、敏感人事/财务数据泄露，并触发监管与诉讼。间接影响包括员工对真实高管指令的过度谨慎（业务摩擦）或相反的过度服从（控制失效）。董事会层事件还会冲击股价与品牌信任。',
+      '大额资金、机密泄露、特权账户被滥用。组织伤害远高于单封邮件。大额资金、机密导出或特权账户被滥用时，单次成功的组织伤害远高于普通钓鱼。助理通道上的豁免会让高管本人的 MFA 形同虚设。',
     defendDeep:
-      '对资金与敏感数据导出设置金额/类型阈值与双人审批；高管请求一律回调预登记号码；为高管账户启用最强 MFA 与登录异常告警；培训助理与财务「质疑权威是职责」；模拟捕鲸演练并检查政策是否可在压力下执行；供应商银行账户变更必须经独立门户确认。',
+      '任何紧急请求都可被延迟核实；付款与特权变更双控；高管账户硬件 MFA；监控助理通道。审批系统应拒绝「紧急」作为减少批准人数的理由，并把即时通讯里的付款请求同样记入轨迹。',
+    objectives: ['说明职位权威不是认证', '指出助理通道的失败点', '用审批日志发现豁免'],
   },
 
   baiting: {
-    objectives: [
-      '区分诱饵（利益/好奇）与钓鱼（假冒身份）的心理杠杆差异',
-      '理解可移动介质与「免费资源」如何穿越物理/网络信任边界',
-      '落实禁用自动运行与介质管控等可教、可测的防护',
-    ],
     origin:
-      '诱饵攻击（baiting）利用人类对「意外好处」或强烈好奇的反应：免费软件、独家资料、遗落的 U 盘、促销下载等。与钓鱼相比，它不一定伪造某品牌客服身份，而是摆出一件「值得捡起来」的东西，让受害者主动跨越安全边界。学术与行业研究中的「USB drop」实验反复表明：物理世界的好奇同样是可度量的攻击面。',
+      '诱饵用好奇或贪图便利：免费介质、礼品下载、「内部资料」。物理 USB 与数字下载是两条经典投放面。诱饵利用好奇与「免费便利」：路边介质、礼品下载或内部资料包。投放面可以是物理块设备，也可以是浏览器下载，共同失败点是把捡到或领到的东西当成可信输入。',
+    internals:
+      '可移动介质在操作系统里被当作块设备，历史上自动运行会在插入时执行介质上的程序。现代系统默认收紧，但用户仍可能手动打开「看起来像课件」的文件。数字诱饵则走下载与浏览器执行边界。失败点是：终端允许任意 USB 大容量存储；自动运行策略未锁定；以及「捡到的东西」不被当作不可信输入。设备控制与下载沙箱把诱饵挡在执行边界之外。设备控制策略按设备类生效，而不是按文件名。下载侧则要把宏与可执行内容送进沙箱或直接拦截。课堂强调「未知介质默认不可信」。',
+    internalsAnatomy: {
+      caption: '可移动介质执行边界',
+      language: 'config',
+      snippet: `usb_mass_storage = deny_unless_managed\nautorun = disabled\ndownload_open = sandbox_or_block_macros\n# Failure: found media treated as trusted gift`,
+      notes: '策略对象是设备类与执行策略，不是某一种诱饵文件。',
+    },
     stages: [
-      {
-        name: '设计诱惑物',
-        detail:
-          '诱惑可以是物理介质（标有「薪资」「简历」「机密」的存储设备）或数字诱饵（「破解版」「免费影音」「内部资料包」）。教学讨论诱惑类型与场景匹配，不涉及制作步骤。',
-      },
-      {
-        name: '投放或传播',
-        detail:
-          '物理投放于停车场、大厅、会议区；数字侧则经网盘链接、论坛或即时通讯传播。关键是降低受害者获取成本，提高「顺手一点」的概率。',
-      },
-      {
-        name: '受害者主动触达',
-        detail:
-          '与钓鱼「点开链接」类似，但心理叙事是「我捡到/我赚到」而非「我必须处理告警」。用户主动插入介质或运行下载物，等于自行打开信任边界。',
-      },
-      {
-        name: '边界穿越执行',
-        detail:
-          '设备或文件在终端上被打开后，可能引发恶意程序执行、凭据收集页、或把主机拖入更大活动。防御课强调：自动运行、可执行权限与未知介质策略是此阶段的主战场。',
-      },
-      {
-        name: '据点与扩散',
-        detail:
-          '一旦终端失陷，影响可从单机扩展到域凭据、文件共享与横向移动。USB 研究常被引用来说明「物理入口」与「网络入口」在后果上可以等价。',
-      },
+      { name: '投放诱饵', detail: '物理介质或免费下载出现在目标附近。', defenderSees: '通常难以及早发现。' },
+      { name: '好奇驱动交互', detail: '插入或下载。', defenderSees: 'USB 插入事件、新下载。' },
+      { name: '执行或提交秘密', detail: '打开文件或在页面输入。', defenderSees: '宏启用、新进程。' },
+      { name: '主机失陷', detail: '恶意逻辑运行。', defenderSees: 'EDR 告警、异常外连。' },
     ],
     examples: [
-      {
-        name: 'USB drop 实地研究（高校/企业园区实验传统）',
-        year: '2000s–2010s',
-        summary:
-          '多项公开研究与安全会议报告显示，故意遗落的 U 盘被捡起并插入工作电脑的比例高得惊人。对本科生，结论是：策略与技术控制必须假设「好奇会发生」，而不能假设「大家知道不该插」。',
-      },
-      {
-        name: '「免费」软件与盗版分发中的捆绑风险',
-        year: 'ongoing',
-        summary:
-          '安全行业长期观察：破解工具与热门软件的非官方镜像常夹带远控或窃密程序。教学重点是软件供应链信任与终端执行控制，而非某个具体捆绑样本的分析复现。',
-      },
-      {
-        name: '会议礼品/赞助 U 盘卫生事件（行业警示）',
-        year: 'ongoing',
-        summary:
-          '安全社区反复提醒：来路不明的会议赠品存储设备可能未经验证。组织教训是建立「仅允许公司配发加密介质」的资产政策。',
-      },
+      { name: 'USB 投放研究', year: '多年', summary: '公开实验显示相当比例的人会插入捡到的介质。' },
+      { name: '免费破解/课件下载', year: '多年', summary: '数字诱饵常伪装成工作需要的文件。' },
+      { name: '会议周边礼品盘', year: '多年', summary: '活动场景降低警惕。' },
     ],
     architecture: {
-      caption: '诱饵：物理/数字诱惑物穿越终端执行边界',
+      caption: '诱饵 → 执行边界',
       nodes: [
-        { id: 'attacker', label: '诱饵投放者', role: 'attacker' },
-        { id: 'bait', label: 'U盘/免费下载', role: 'attacker' },
-        { id: 'phys', label: '物理场所边界', role: 'boundary' },
-        { id: 'user', label: '好奇的员工', role: 'victim' },
-        { id: 'endpoint', label: '工作终端', role: 'asset' },
-        { id: 'edr', label: 'EDR/介质策略', role: 'defender' },
+        { id: 'att', label: '投放者', role: 'attacker' },
+        { id: 'bait', label: '介质/下载', role: 'infra' },
+        { id: 'user', label: '好奇用户', role: 'victim' },
+        { id: 'tb', label: '执行边界', role: 'boundary' },
+        { id: 'ep', label: '终端', role: 'asset' },
+        { id: 'dc', label: '设备/下载控制', role: 'defender' },
       ],
       edges: [
-        { from: 'attacker', to: 'bait', label: '制作诱惑物' },
-        { from: 'bait', to: 'phys', label: '投放' },
-        { from: 'phys', to: 'user', label: '捡起/下载' },
-        { from: 'user', to: 'endpoint', label: '插入或运行' },
-        { from: 'endpoint', to: 'attacker', label: '回连/失窃' },
-        { from: 'edr', to: 'endpoint', label: '禁自动运行/告警' },
+        { from: 'att', to: 'bait', label: '放置' },
+        { from: 'user', to: 'bait', label: '拿取' },
+        { from: 'user', to: 'tb', label: '插入/打开' },
+        { from: 'dc', to: 'tb', label: '阻断未知介质' },
       ],
     },
+    telemetry: [
+      { source: '设备控制', indicator: '未管理 USB 插入', why: '物理诱饵的第一信号。' },
+      { source: '下载网关', indicator: '罕见可执行/宏文件', why: '数字诱饵。' },
+      { source: 'EDR', indicator: '从可移动介质启动进程', why: '执行边界被穿越。' },
+      { source: '人员', indicator: '报告捡到的介质', why: '物理传感器。' },
+    ],
+    detectArch: {
+      caption: '缓解：禁未知 USB、禁自动运行、下载沙箱',
+      nodes: [
+        { id: 'usb', label: 'USB 策略', role: 'defender' },
+        { id: 'auto', label: '禁用自动运行', role: 'defender' },
+        { id: 'sb', label: '下载沙箱', role: 'defender' },
+        { id: 'tb', label: '执行边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'usb', to: 'tb', label: '拒绝未知存储' },
+        { from: 'auto', to: 'tb', label: '插入不自动执行' },
+        { from: 'sb', to: 'tb', label: '打开前隔离' },
+      ],
+    },
+    controlFailures:
+      '策略允许「只读打开」但用户可复制到桌面再运行；会议室电脑未锁定 USB；意识培训未覆盖物理介质。',
     codeAnatomy: {
-      caption: '教学用：终端安全日志中的可移动介质事件（示意）',
+      caption: 'USB 与进程日志（示意）',
       language: 'log',
-      snippet: `ts=2024-11-03T09:14:22Z host=laptop-0427 user=jdoe
-event=removable_media_mounted device=USB\\VID_XXXX&PID_YYYY
-volume_label="SALARY_2024" autorun=blocked_by_policy
-event=process_create parent=explorer.exe
-  image="D:\\Documents\\review.exe" result=quarantined
-alert=policy_usb_unapproved severity=high
-`,
-      notes:
-        '防御解读：策略成功阻断自动运行并隔离未知可执行文件，同时保留取证字段（用户、主机、卷标）。练习重点是「告警如何升级为事件」，不是如何绕过策略。',
+      snippet: `usb attach class=mass_storage managed=false\nprocess start path=E:\\slides.exe parent=explorer\n# Policy should have denied unmanaged storage`,
+      notes: '看设备是否受管，以及进程是否从可移动盘启动。',
     },
     impactDeep:
-      '诱饵成功后的直接影响是终端失陷与凭据暴露；在缺乏网络分段时，可迅速变为勒索或数据窃取入口。物理诱饵还有「归因困难」特点：受害者可能不愿报告「我捡了 U 盘」，导致 SOC 失去早期信号。',
+      '终端失陷与凭证失窃。物理投放尤其针对「捡到便宜」的心理。一次打开就可能带入窃取、远程控制或勒索的前置组件。因为入口是好奇心，用户很少在第一时间报告，发现窗口被拉长。',
     defendDeep:
-      '默认禁用自动运行；以白名单限制可移动介质；工作机禁止安装未知来源软件；应用环控/EDR 阻止未知路径执行；门禁与前台流程处理遗失物品；安全意识把「免费」与「遗落介质」列为高风险故事；对会议赠品存储设备统一由 IT 镜像验证后再分发。',
+      '不把捡到的介质接入工作设备；禁用自动运行；限制可移动存储；下载走沙箱。限制可移动存储，禁用自动运行，对下载做沙箱与宏策略，并提供「捡到介质请上交」的报告通道。发现未知设备插入后先隔离再审查执行痕迹。',
+    objectives: ['说明 USB 设备类策略', '区分物理与数字诱饵', '用插入日志做检测'],
   },
 
   pretexting: {
-    objectives: [
-      '把「借口」理解为可演练的身份与故事脚本，而非单一邮件模板',
-      '识别帮助台、财务、HR 等流程中可被社工利用的验证缺口',
-      '建立通话/即时通讯场景下的核验剧本与最小披露原则',
-    ],
     origin:
-      '借口攻击（pretexting）指攻击者预先编造可信身份与完整故事背景（pretext），再通过电话、邮件、即时通讯或当面接触，诱导目标交出信息或执行操作。它比「广谱钓鱼模板」更强调角色扮演与实时互动：假冒 IT 支持、审计、招聘、执法或供应商经理，顺着组织现有流程的缝隙推进。经典社会工程文献将其视为对帮助台与人事流程的系统性压力测试。',
+      '借口攻击编造可信身份与故事——IT 支持、银行、执法——以换取信息或动作。它常发生在电话与聊天，而不只是邮件。借口攻击编造可信身份与故事，让帮助台、前台或同事在「合理请求」下交出重置、访客权限或资料。它针对的是核验流程，而不是某个软件缺陷。',
+    internals:
+      '帮助台与客服流程是身份生命周期的一部分：重置口令、解锁账户、披露工单信息。正常状态机要求验证呼叫者：员工编号不够，还需已登记的第二因素或经理确认。失败点是客服为了「服务态度」跳过核验，或核验问题本身是公开信息。特权帮助台账户若能重置任何人的 MFA，就成为社会工程的放大器。录音、工单与回调制度把口头通道纳入审计。核验脚本必须使用组织已掌握的渠道，而不是请求者当场提供的回拨号码。权限分离让帮助台即使被骗，也不能单独完成高风险重置。录音与工单是事后还原故事的证据。',
+    internalsAnatomy: {
+      caption: '帮助台身份核验状态机',
+      language: 'pseudo',
+      snippet: `request = reset_mfa OR reveal_data\nverify = registered_factor AND ticket\nif not verify: refuse and callback known number\n# Failure: knowledge of public facts treated as authentication`,
+      notes: '核验流程是控制，不是「问几个私人问题」的即兴发挥。',
+    },
     stages: [
-      {
-        name: '选定借口与角色',
-        detail:
-          '角色必须能合理解释「为什么需要这些信息」：例如 IT 要远程排障、审计要核对名单、招聘要确认录用材料。借口的强度取决于组织是否习惯用弱验证确认身份。',
-      },
-      {
-        name: '背景一致性准备',
-        detail:
-          '攻击者可能掌握工号格式、经理姓名、工单系统用语等碎片，使对话听起来「像内部的人」。防守教学对应的是减少公开暴露这些流程细节。',
-      },
-      {
-        name: '接触与建立关系',
-        detail:
-          '通过电话或消息开场，使用礼貌、专业或紧迫语气。实时对话可动态修补破绽，这是与静态钓鱼邮件的关键差异。',
-      },
-      {
-        name: '索取或指令',
-        detail:
-          '目标被要求读出验证码、重置口令、提供客户数据、关闭安全控件、或批准访问。机制上，受害者在「帮助同事/配合审计」的框架下自愿越权披露。',
-      },
-      {
-        name: '收尾与灭迹社会痕迹',
-        detail:
-          '攻击者可能要求「不必工单」「先别告诉安全团队」，以延长窗口。组织若无强制记录通话与变更，事后重建时间线会更难。',
-      },
+      { name: '建立假身份', detail: '声称来自支持、银行或上级。', defenderSees: '未登记号码、异常工单。' },
+      { name: '施加故事压力', detail: '故障、冻结、调查。', defenderSees: '要求立即重置或披露。' },
+      { name: '换取动作', detail: '重置凭证、透露信息、远程协助。', defenderSees: '帮助台重置日志、远程工具启动。' },
+      { name: '账户被接管', detail: '攻击者用新凭证登录。', defenderSees: '重置后立即出现的新设备登录。' },
     ],
     examples: [
-      {
-        name: '假冒 IT / 帮助台索要凭据或 MFA',
-        year: 'ongoing',
-        summary:
-          '公开事故复盘与演练报告中，最常见借口之一是「我们看到你的账户异常，请把验证码读给我」。教训是：正宗 IT 不会冷呼叫用户索要口令或完整 MFA 码。',
-      },
-      {
-        name: 'Colonial Pipeline 事件中的初始入口讨论（教学边界）',
-        year: '2021',
-        summary:
-          '公开信息将事件与遭泄露/盗用的 VPN 账户关联，业界常在「凭据如何落入攻击者之手」的教学中讨论钓鱼与社工向量的可能性。严谨课堂应标注：已证实的是合法账户被用于初始访问；具体社工细节若未由权威来源确认，应作为「凭据卫生与 MFA」案例，而非断言某一封钓鱼邮件。',
-      },
-      {
-        name: '假冒供应商或执法施压信息披露',
-        year: 'ongoing',
-        summary:
-          '针对 HR、法务与客服的借口攻击常以「合规时限」施压索取员工或客户数据。影响是隐私事件与监管处罚，即使未发生恶意软件感染。',
-      },
+      { name: '假冒 IT 重置 MFA', year: '多年', summary: '公开事件中帮助台被骗重置第二因素。' },
+      { name: '银行/执法借口电话', year: '多年', summary: '权威故事换取验证码或转账。' },
+      { name: '供应商借口索取配置', year: '多年', summary: '以审计名义索要内部信息。' },
     ],
     architecture: {
-      caption: '借口攻击：假身份穿越帮助台验证边界',
+      caption: '口头通道上的身份核验',
       nodes: [
-        { id: 'attacker', label: '扮演者', role: 'attacker' },
-        { id: 'channel', label: '电话/IM/邮件', role: 'infra' },
-        { id: 'helpdesk', label: '帮助台/HR/财务', role: 'victim' },
-        { id: 'verify', label: '身份核验剧本', role: 'boundary' },
-        { id: 'iam', label: '账号与 MFA', role: 'asset' },
-        { id: 'soc', label: '安全运营', role: 'defender' },
+        { id: 'att', label: '假冒呼叫者', role: 'attacker' },
+        { id: 'hd', label: '帮助台', role: 'victim' },
+        { id: 'tb', label: '核验边界', role: 'boundary' },
+        { id: 'iam', label: '账户/MFA', role: 'asset' },
+        { id: 'aud', label: '工单与录音', role: 'defender' },
       ],
       edges: [
-        { from: 'attacker', to: 'channel', label: '发起接触' },
-        { from: 'channel', to: 'helpdesk', label: '借口叙事' },
-        { from: 'helpdesk', to: 'verify', label: '是否走剧本' },
-        { from: 'verify', to: 'iam', label: '合法变更' },
-        { from: 'helpdesk', to: 'iam', label: '若跳过核验则危险' },
-        { from: 'soc', to: 'verify', label: '审计与抽检' },
+        { from: 'att', to: 'hd', label: '故事与压力' },
+        { from: 'hd', to: 'tb', label: '是否核验' },
+        { from: 'tb', to: 'iam', label: '重置或披露' },
+        { from: 'aud', to: 'hd', label: '事后审计' },
       ],
     },
+    telemetry: [
+      { source: '帮助台', indicator: '短时间大量重置', why: '借口攻击的业务落点。' },
+      { source: '电话系统', indicator: '未登记来电要求特权操作', why: '通道异常。' },
+      { source: 'IdP', indicator: '重置后立即新设备登录', why: '接管信号。' },
+      { source: '录音抽检', indicator: '核验步骤缺失', why: '控制是否被执行。' },
+    ],
+    detectArch: {
+      caption: '缓解：标准核验、回调、帮助台最小权限',
+      nodes: [
+        { id: 'script', label: '核验脚本', role: 'defender' },
+        { id: 'cb', label: '已知号码回调', role: 'defender' },
+        { id: 'least', label: '帮助台权限分离', role: 'defender' },
+        { id: 'tb', label: '核验边界', role: 'boundary' },
+      ],
+      edges: [
+        { from: 'script', to: 'tb', label: '强制步骤' },
+        { from: 'cb', to: 'tb', label: '不信任来电显示' },
+        { from: 'least', to: 'tb', label: '重置需第二人' },
+      ],
+    },
+    controlFailures:
+      '核验问题是公开信息；来电显示被当作身份；帮助台可单独关闭 MFA；无录音无法复盘。',
     codeAnatomy: {
-      caption: '教学用：帮助台工单字段——核验缺口示意',
-      language: 'config',
-      snippet: `# Support ticket (sanitized teaching sample)
-ticket_id: HD-90812
-caller_claimed_name: "Sam Rivera"
-caller_claimed_role: "Contractor — IT vendor"
-requested_action: "reset MFA + temp password for jdoe"
-verification_performed: "none — caller said urgent outage"
-policy_expected:
-  - match employee ID via HR system callback
-  - manager approval recorded
-  - never accept MFA codes read over the phone
-outcome_training_flag: POLICY_BYPASS_SOCIAL
-`,
-      notes:
-        '课堂讨论：哪些字段缺失会导致「善意的帮助」变成账户接管。正确修复是强制核验清单与「拒绝读码」文化，而不是事后责备一线人员。',
+      caption: '重置审计（示意）',
+      language: 'log',
+      snippet: `helpdesk reset user=exec mfa=cleared caller_id=unregistered\ncallback=not_performed ticket=verbal_only\nidp login device=new minutes_later=3`,
+      notes: '重置、回调与随后登录必须能关联。',
     },
     impactDeep:
-      '借口攻击可不依赖恶意软件即造成账户接管、客户数据泄露与欺诈性业务变更。对关键基础设施（VPN、云控制台、工单系统）的社工入口，历史上多次成为大规模业务中断事件的前奏。组织信任文化若鼓励「先帮忙再补流程」，风险会被系统性放大。',
+      '账户接管、机密披露、远程协助被滥用。帮助台成为身份系统的旁路。一次成功的重置或访客放行，足以变成账户接管或物理进入。帮助台压力与「客户着急」叙事会放大失误率。',
     defendDeep:
-      '为帮助台、HR、财务编写并演练核验剧本；禁止电话索取口令/MFA；所有高风险变更必须回拨官方号码并留痕；最小披露：一线无权一次性给出完整秘密；对承包商身份使用独立目录与时效访问；将社工尝试纳入安全事件分类并奖励上报。',
+      '标准核验与回调；帮助台不能单独关闭 MFA；录音与工单；员工不把口令告诉来电者。帮助台使用预置核验脚本与已知号码回调，高风险重置需要第二人批准，并保留可审计的工单与录音。',
+    objectives: ['画出帮助台核验状态机', '说明公开信息不能当认证', '用重置日志发现接管'],
   },
 }
