@@ -32,6 +32,44 @@ export type TelemetryItem = {
   why: string
 }
 
+export type PrerequisiteItem = {
+  topic: string
+  why: string
+}
+
+export type AnalystBlockData = {
+  artifacts: string[]
+  howToRead: string
+  triage: string[]
+  falsePositives: string
+  sample: CodeAnatomy
+}
+
+export type IrPhase = {
+  phase: 'detect' | 'contain' | 'eradicate' | 'recover'
+  action: string
+  evidence: string
+}
+
+export type DefenderLab = {
+  title: string
+  brief: string
+  sample: CodeAnatomy
+  tasks: string[]
+  techniqueMap: string
+}
+
+export type RoleMap = {
+  soc: string
+  ir: string
+  appsec: string
+}
+
+export type InterviewPrompt = {
+  prompt: string
+  expected: string
+}
+
 /** Per-attack undergraduate teaching enrichment (defensive / educational). */
 export type AttackDepth = {
   origin: string
@@ -50,4 +88,14 @@ export type AttackDepth = {
   impactDeep: string
   defendDeep: string
   objectives?: string[]
+}
+
+/** Job-relevant defensive skills layered on each attack lesson. */
+export type CareerDepth = {
+  prerequisites: PrerequisiteItem[]
+  analyst: AnalystBlockData
+  irWorkflow: IrPhase[]
+  lab: DefenderLab
+  roles: RoleMap
+  interview: InterviewPrompt[]
 }
