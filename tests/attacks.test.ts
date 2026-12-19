@@ -90,25 +90,55 @@ test('every attack lesson has unique undergraduate depth blocks', () => {
     const depth = getAttackDepth(id)
     assert.ok(depth, id)
     assert.ok(depth!.origin.length > 80, `${id} origin`)
+    assert.ok(depth!.internals.length > 140, `${id} internals`)
+    assert.ok(depth!.internalsAnatomy, `${id} internalsAnatomy`)
     assert.ok(depth!.stages.length >= 4, `${id} stages`)
-    assert.ok(depth!.examples.length >= 2, `${id} examples`)
+    for (const stage of depth!.stages) {
+      assert.ok(stage.defenderSees && stage.defenderSees.length > 6, `${id} defenderSees`)
+    }
+    assert.ok(depth!.examples.length >= 3, `${id} examples`)
     assert.ok(depth!.architecture.nodes.length >= 4, `${id} arch nodes`)
     assert.ok(depth!.architecture.edges.length >= 3, `${id} arch edges`)
+    assert.ok(depth!.telemetry.length >= 4, `${id} telemetry`)
+    assert.ok(depth!.detectArch.nodes.length >= 3, `${id} detectArch nodes`)
+    assert.ok(depth!.detectArch.edges.length >= 3, `${id} detectArch edges`)
+    assert.ok(depth!.controlFailures.length > 40, `${id} controlFailures`)
+    assert.ok(depth!.codeAnatomy, `${id} codeAnatomy`)
     assert.ok(depth!.impactDeep.length > 60, `${id} impactDeep`)
     assert.ok(depth!.defendDeep.length > 60, `${id} defendDeep`)
   }
 
   for (const lesson of allLessons.filter((l) => l.attackNumber != null)) {
     const ids = new Set(lesson.steps.map((s) => s.id))
-    for (const need of ['origin', 'stages', 'architecture', 'examples', 'impact', 'defend']) {
+    for (const need of [
+      'origin',
+      'internals',
+      'stages',
+      'architecture',
+      'telemetry',
+      'examples',
+      'detect',
+      'impact',
+      'defend',
+    ]) {
       assert.ok(ids.has(need), `${lesson.slug} missing ${need}`)
     }
+    const internalsStep = lesson.steps.find((s) => s.id === 'internals')
+    assert.ok((internalsStep?.body.length ?? 0) > 140, `${lesson.slug} internals body`)
     const stageStep = lesson.steps.find((s) => s.id === 'stages')
     assert.ok((stageStep?.stages?.length ?? 0) >= 4, lesson.slug)
+    assert.ok(
+      stageStep?.stages?.every((s) => Boolean(s.defenderSees)),
+      `${lesson.slug} stages missing defenderSees`,
+    )
     const archStep = lesson.steps.find((s) => s.id === 'architecture')
     assert.ok(archStep?.architecture, lesson.slug)
+    const telemStep = lesson.steps.find((s) => s.id === 'telemetry')
+    assert.ok((telemStep?.telemetry?.length ?? 0) >= 4, `${lesson.slug} telemetry`)
+    const detectStep = lesson.steps.find((s) => s.id === 'detect')
+    assert.ok(detectStep?.architecture, `${lesson.slug} detect arch`)
     const exStep = lesson.steps.find((s) => s.id === 'examples')
-    assert.ok((exStep?.examples?.length ?? 0) >= 2, lesson.slug)
+    assert.ok((exStep?.examples?.length ?? 0) >= 3, lesson.slug)
   }
 })
 
@@ -119,8 +149,9 @@ test('depth content stays educational (no recipe keywords)', () => {
       const parts = [
         step.body,
         step.insight ?? '',
-        ...(step.stages?.map((s) => `${s.name} ${s.detail}`) ?? []),
+        ...(step.stages?.map((s) => `${s.name} ${s.detail} ${s.defenderSees ?? ''}`) ?? []),
         ...(step.examples?.map((e) => `${e.name} ${e.summary}`) ?? []),
+        ...(step.telemetry?.map((t) => `${t.source} ${t.indicator} ${t.why}`) ?? []),
         step.architecture?.caption ?? '',
         step.codeAnatomy?.snippet ?? '',
         step.codeAnatomy?.notes ?? '',
@@ -133,14 +164,40 @@ test('depth content stays educational (no recipe keywords)', () => {
   }
 })
 
-test('intro and defend lessons include architecture or case depth', () => {
+test('intro and defend lessons include internals, telemetry, and detection depth', () => {
   const intro = getLesson('what-is-cyberattack')!
-  assert.ok(intro.steps.length >= 6)
+  assert.ok(intro.steps.length >= 8)
+  assert.ok(intro.steps.some((s) => s.id === 'internals' && s.body.length > 140))
   assert.ok(intro.steps.some((s) => s.examples?.length))
   assert.ok(intro.steps.some((s) => s.architecture))
-  assert.ok(intro.steps.some((s) => s.stages?.length))
+  assert.ok(intro.steps.some((s) => (s.stages?.length ?? 0) >= 4))
+  assert.ok(intro.steps.some((s) => (s.telemetry?.length ?? 0) >= 4))
+  assert.ok(intro.steps.some((s) => s.id === 'detect' && s.architecture))
 
   const defend = getLesson('defense-habits')!
+  assert.ok(defend.steps.some((s) => s.id === 'internals' && s.body.length > 140))
   assert.ok(defend.steps.some((s) => s.architecture))
   assert.ok(defend.steps.some((s) => s.examples?.length))
+  assert.ok(defend.steps.filter((s) => (s.telemetry?.length ?? 0) >= 3).length >= 4)
+  assert.ok(defend.steps.some((s) => s.id === 'detect' && s.architecture))
+})
+
+test('other chapter matches malware depth floors', () => {
+  const otherIds = [
+    'brute-force',
+    'password-spraying',
+    'credential-stuffing',
+    'backdoor',
+    'cyber-espionage',
+    'insider-threats',
+    'data-breach',
+    'watering-hole',
+    'supply-chain',
+  ]
+  for (const id of otherIds) {
+    const depth = getAttackDepth(id)!
+    assert.ok(depth.internals.length > 160, `${id} other internals`)
+    assert.ok(depth.examples.length >= 3, `${id} other examples`)
+    assert.ok(depth.telemetry.length >= 4, `${id} other telemetry`)
+  }
 })

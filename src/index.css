@@ -826,6 +826,53 @@ input {
   color: color-mix(in srgb, var(--ink) 82%, var(--muted));
 }
 
+.shell-stage-sees {
+  margin: 0.3rem 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+}
+
+.shell-stage-sees span {
+  display: inline-block;
+  margin-right: 0.35rem;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--accent-ink);
+}
+
+.shell-telem {
+  list-style: none;
+  margin: 0.35rem 0 0.25rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.shell-telem-source {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.shell-telem-ind {
+  margin: 0.1rem 0 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.shell-telem-why {
+  margin: 0.15rem 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 82%, var(--muted));
+}
+
 .shell-examples {
   list-style: none;
   margin: 0.35rem 0 0.25rem;
