@@ -22,14 +22,11 @@ export function LessonCenter({ lesson, step, chapterLabel, lang }: Props) {
         <div>
           <h1 className="shell-lesson-title">
             {lang === 'zh' ? lesson.titleZh : lesson.title}
-            {lang === 'zh' && lesson.title !== lesson.titleZh ? (
-              <span className="shell-lesson-title-en">{lesson.title}</span>
-            ) : null}
           </h1>
-          <p className="shell-lesson-def">{lesson.definition}</p>
+          <p className="shell-lesson-def">{lang === 'zh' ? lesson.definitionZh : lesson.definition}</p>
         </div>
-        <div className="shell-crumbs" aria-label="面包屑导航">
-          <span className="shell-crumb">教程</span>
+        <div className="shell-crumbs" aria-label={lang === 'zh' ? '面包屑导航' : 'Breadcrumb'}>
+          <span className="shell-crumb">{lang === 'zh' ? '教程' : 'Tutorial'}</span>
           <span className="shell-crumb is-current">{chapterLabel}</span>
         </div>
       </div>
@@ -48,6 +45,7 @@ export function LessonCenter({ lesson, step, chapterLabel, lang }: Props) {
             title={lang === 'zh' ? lesson.titleZh : lesson.title}
             focus={step.visualFocus}
             variant="course"
+            lang={lang}
           />
         </motion.div>
       </AnimatePresence>

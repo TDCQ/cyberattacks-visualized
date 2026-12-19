@@ -1,8 +1,14 @@
 import type { Lesson, LessonStep } from '../../data/course'
 import {
+  AnalystSkillBlock,
   ArchitectureBlockView,
   CodeAnatomyBlock,
+  DefenderLabBlock,
   ExamplesBlock,
+  InterviewBlock,
+  IrWorkflowBlock,
+  PrerequisitesBlock,
+  RoleMapBlock,
   StagesBlock,
   TelemetryBlock,
 } from './TeachingBlocks'
@@ -40,6 +46,12 @@ const tagById: Record<string, { zh: string; en: string }> = {
   patching: { zh: '补丁', en: 'Patching' },
   visibility: { zh: '可见性', en: 'Visibility' },
   resilience: { zh: '韧性', en: 'Resilience' },
+  prereq: { zh: '先修', en: 'Prereq' },
+  analyst: { zh: '分析', en: 'Analyst' },
+  ir: { zh: '应急', en: 'IR' },
+  lab: { zh: '实验', en: 'Lab' },
+  roles: { zh: '岗位', en: 'Roles' },
+  interview: { zh: '面试', en: 'Interview' },
 }
 
 export function StepPanel({ lesson, step, stepIndex, objectivesDone, lang }: Props) {
@@ -73,6 +85,18 @@ export function StepPanel({ lesson, step, stepIndex, objectivesDone, lang }: Pro
           <TelemetryBlock items={step.telemetry} lang={lang} />
         ) : null}
         {step.codeAnatomy ? <CodeAnatomyBlock anatomy={step.codeAnatomy} lang={lang} /> : null}
+        {step.prerequisites && step.prerequisites.length > 0 ? (
+          <PrerequisitesBlock items={step.prerequisites} lang={lang} />
+        ) : null}
+        {step.analyst ? <AnalystSkillBlock data={step.analyst} lang={lang} /> : null}
+        {step.irWorkflow && step.irWorkflow.length > 0 ? (
+          <IrWorkflowBlock phases={step.irWorkflow} lang={lang} />
+        ) : null}
+        {step.lab ? <DefenderLabBlock lab={step.lab} lang={lang} /> : null}
+        {step.roles ? <RoleMapBlock roles={step.roles} lang={lang} /> : null}
+        {step.interview && step.interview.length > 0 ? (
+          <InterviewBlock items={step.interview} lang={lang} />
+        ) : null}
 
         {step.insight && (
           <div className="shell-insight">

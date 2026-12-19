@@ -1,8 +1,14 @@
 import type {
+  AnalystBlockData,
   ArchitectureBlock,
   CaseExample,
   CodeAnatomy,
+  DefenderLab,
+  InterviewPrompt,
+  IrPhase,
   MechStage,
+  PrerequisiteItem,
+  RoleMap,
   TelemetryItem,
 } from '../../data/lesson-depth-types.ts'
 
@@ -115,6 +121,136 @@ export function TelemetryBlock({ items, lang }: { items: TelemetryItem[]; lang: 
           ? '指标用于理解检测面，不是攻击配方。阈值因环境而异。'
           : 'Indicators teach detection surface — not an attack recipe. Thresholds vary by environment.'}
       </p>
+    </ul>
+  )
+}
+
+const irPhaseLabel: Record<IrPhase['phase'], { zh: string; en: string }> = {
+  detect: { zh: '检测', en: 'Detect' },
+  contain: { zh: '遏制', en: 'Contain' },
+  eradicate: { zh: '根除', en: 'Eradicate' },
+  recover: { zh: '恢复', en: 'Recover' },
+}
+
+export function PrerequisitesBlock({
+  items,
+  lang,
+}: {
+  items: PrerequisiteItem[]
+  lang: 'zh' | 'en'
+}) {
+  return (
+    <ul className="shell-prereq">
+      {items.map((item) => (
+        <li key={item.topic}>
+          <p className="shell-prereq-topic">{item.topic}</p>
+          <p className="shell-prereq-why">{item.why}</p>
+        </li>
+      ))}
+      <p className="shell-block-note">
+        {lang === 'zh'
+          ? '先修不足时先补基础课，再读本课日志字段。'
+          : 'Fill prerequisite gaps before treating this lesson as job-ready.'}
+      </p>
+    </ul>
+  )
+}
+
+export function AnalystSkillBlock({ data, lang }: { data: AnalystBlockData; lang: 'zh' | 'en' }) {
+  return (
+    <div className="shell-analyst">
+      <p className="shell-career-label">{lang === 'zh' ? '先收集' : 'Collect first'}</p>
+      <ul>
+        {data.artifacts.map((a) => (
+          <li key={a}>{a}</li>
+        ))}
+      </ul>
+      <p className="shell-career-label">{lang === 'zh' ? '怎么读' : 'How to read'}</p>
+      <p>{data.howToRead}</p>
+      <p className="shell-career-label">{lang === 'zh' ? '分诊问题' : 'Triage questions'}</p>
+      <ol>
+        {data.triage.map((q) => (
+          <li key={q}>{q}</li>
+        ))}
+      </ol>
+      <p className="shell-career-label">{lang === 'zh' ? '常见误报' : 'False positives'}</p>
+      <p>{data.falsePositives}</p>
+      <CodeAnatomyBlock anatomy={data.sample} lang={lang} />
+    </div>
+  )
+}
+
+export function IrWorkflowBlock({ phases, lang }: { phases: IrPhase[]; lang: 'zh' | 'en' }) {
+  return (
+    <ol className="shell-ir">
+      {phases.map((p) => (
+        <li key={p.phase}>
+          <p className="shell-ir-phase">{lang === 'zh' ? irPhaseLabel[p.phase].zh : irPhaseLabel[p.phase].en}</p>
+          <p>{p.action}</p>
+          <p className="shell-ir-ev">
+            <span>{lang === 'zh' ? '证据' : 'Evidence'}</span>
+            {p.evidence}
+          </p>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export function DefenderLabBlock({ lab, lang }: { lab: DefenderLab; lang: 'zh' | 'en' }) {
+  return (
+    <div className="shell-lab">
+      <p className="shell-career-label">{lab.title}</p>
+      <p>{lab.brief}</p>
+      <CodeAnatomyBlock anatomy={lab.sample} lang={lang} />
+      <ol>
+        {lab.tasks.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ol>
+      <p className="shell-lab-map">
+        <span>{lang === 'zh' ? '技术分类' : 'Technique map'}</span>
+        {lab.techniqueMap}
+      </p>
+      <p className="shell-block-note">
+        {lang === 'zh'
+          ? '防御实验只读样例、写假设与分类，不含进攻工具或利用步骤。'
+          : 'Defender lab: read samples, write hypotheses — no offensive tooling.'}
+      </p>
+    </div>
+  )
+}
+
+export function RoleMapBlock({ roles, lang }: { roles: RoleMap; lang: 'zh' | 'en' }) {
+  const rows = [
+    { key: 'soc', label: lang === 'zh' ? '安全运营' : 'SOC', text: roles.soc },
+    { key: 'ir', label: lang === 'zh' ? '应急响应' : 'IR', text: roles.ir },
+    { key: 'appsec', label: lang === 'zh' ? '应用安全' : 'AppSec', text: roles.appsec },
+  ]
+  return (
+    <ul className="shell-roles">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <p className="shell-career-label">{r.label}</p>
+          <p>{r.text}</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function InterviewBlock({ items, lang }: { items: InterviewPrompt[]; lang: 'zh' | 'en' }) {
+  return (
+    <ul className="shell-interview">
+      {items.map((item) => (
+        <li key={item.prompt}>
+          <p className="shell-interview-q">{item.prompt}</p>
+          <p className="shell-interview-a">
+            <span>{lang === 'zh' ? '期望深度' : 'Expected depth'}</span>
+            {item.expected}
+          </p>
+        </li>
+      ))}
     </ul>
   )
 }
