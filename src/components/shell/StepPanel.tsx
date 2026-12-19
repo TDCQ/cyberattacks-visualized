@@ -4,6 +4,7 @@ import {
   CodeAnatomyBlock,
   ExamplesBlock,
   StagesBlock,
+  TelemetryBlock,
 } from './TeachingBlocks'
 
 type Props = {
@@ -17,10 +18,13 @@ type Props = {
 const tagById: Record<string, { zh: string; en: string }> = {
   meet: { zh: '概念', en: 'Concept' },
   origin: { zh: '溯源', en: 'Origin' },
+  internals: { zh: '机理', en: 'Internals' },
   stages: { zh: '阶段', en: 'Stages' },
   architecture: { zh: '架构', en: 'Architecture' },
+  telemetry: { zh: '遥测', en: 'Telemetry' },
   examples: { zh: '案例', en: 'Cases' },
   anatomy: { zh: '结构', en: 'Anatomy' },
+  detect: { zh: '检测', en: 'Detect' },
   mechanism: { zh: '机制', en: 'Mechanism' },
   impact: { zh: '影响', en: 'Impact' },
   defend: { zh: '防御', en: 'Defend' },
@@ -31,6 +35,11 @@ const tagById: Record<string, { zh: string; en: string }> = {
   map: { zh: '地图', en: 'Map' },
   ethos: { zh: '边界', en: 'Ethics' },
   close: { zh: '练习', en: 'Practice' },
+  people: { zh: '人员', en: 'People' },
+  identity: { zh: '身份', en: 'Identity' },
+  patching: { zh: '补丁', en: 'Patching' },
+  visibility: { zh: '可见性', en: 'Visibility' },
+  resilience: { zh: '韧性', en: 'Resilience' },
 }
 
 export function StepPanel({ lesson, step, stepIndex, objectivesDone, lang }: Props) {
@@ -59,6 +68,9 @@ export function StepPanel({ lesson, step, stepIndex, objectivesDone, lang }: Pro
         ) : null}
         {step.architecture ? (
           <ArchitectureBlockView architecture={step.architecture} lang={lang} />
+        ) : null}
+        {step.telemetry && step.telemetry.length > 0 ? (
+          <TelemetryBlock items={step.telemetry} lang={lang} />
         ) : null}
         {step.codeAnatomy ? <CodeAnatomyBlock anatomy={step.codeAnatomy} lang={lang} /> : null}
 

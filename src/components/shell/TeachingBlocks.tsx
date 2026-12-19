@@ -1,4 +1,10 @@
-import type { ArchitectureBlock, CaseExample, CodeAnatomy, MechStage } from '../../data/lesson-depth-types.ts'
+import type {
+  ArchitectureBlock,
+  CaseExample,
+  CodeAnatomy,
+  MechStage,
+  TelemetryItem,
+} from '../../data/lesson-depth-types.ts'
 
 const roleLabel: Record<string, string> = {
   attacker: '攻击方',
@@ -20,13 +26,19 @@ export function StagesBlock({ stages, lang }: { stages: MechStage[]; lang: 'zh' 
           <div>
             <p className="shell-stage-name">{s.name}</p>
             <p className="shell-stage-detail">{s.detail}</p>
+            {s.defenderSees ? (
+              <p className="shell-stage-sees">
+                <span>{lang === 'zh' ? '防御者可见' : 'Defender view'}</span>
+                {s.defenderSees}
+              </p>
+            ) : null}
           </div>
         </li>
       ))}
       <p className="shell-block-note">
         {lang === 'zh'
-          ? '以上为机制阶段示意，用于理解因果链，不是可操作步骤。'
-          : 'Mechanism stages for understanding causality — not operational instructions.'}
+          ? '以上为机制阶段示意，用于理解因果链与可观测信号，不是可操作步骤。'
+          : 'Mechanism stages plus observable signals — not operational instructions.'}
       </p>
     </ol>
   )
@@ -85,6 +97,25 @@ export function ArchitectureBlockView({
         ))}
       </ul>
     </div>
+  )
+}
+
+export function TelemetryBlock({ items, lang }: { items: TelemetryItem[]; lang: 'zh' | 'en' }) {
+  return (
+    <ul className="shell-telem">
+      {items.map((t) => (
+        <li key={`${t.source}-${t.indicator}`}>
+          <p className="shell-telem-source">{t.source}</p>
+          <p className="shell-telem-ind">{t.indicator}</p>
+          <p className="shell-telem-why">{t.why}</p>
+        </li>
+      ))}
+      <p className="shell-block-note">
+        {lang === 'zh'
+          ? '指标用于理解检测面，不是攻击配方。阈值因环境而异。'
+          : 'Indicators teach detection surface — not an attack recipe. Thresholds vary by environment.'}
+      </p>
+    </ul>
   )
 }
 

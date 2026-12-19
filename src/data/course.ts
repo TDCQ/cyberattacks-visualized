@@ -1,5 +1,11 @@
 import { chapters as attackChapters, defenseTips, type Attack, type VisualKind } from './attacks.ts'
-import type { ArchitectureBlock, CaseExample, CodeAnatomy, MechStage } from './lesson-depth-types.ts'
+import type {
+  ArchitectureBlock,
+  CaseExample,
+  CodeAnatomy,
+  MechStage,
+  TelemetryItem,
+} from './lesson-depth-types.ts'
 import { getAttackDepth } from './depth/index.ts'
 
 export type LessonStep = {
@@ -12,6 +18,7 @@ export type LessonStep = {
   examples?: CaseExample[]
   architecture?: ArchitectureBlock
   codeAnatomy?: CodeAnatomy
+  telemetry?: TelemetryItem[]
 }
 
 export type Lesson = {
@@ -101,11 +108,11 @@ const chapterZh: Record<string, { titleZh: string; indexLabel: string }> = {
 function attackObjectives(attack: Attack): string[] {
   const depth = getAttackDepth(attack.id)
   const base = [
-    `${zhTitles[attack.id] ?? attack.title}的定义与历史语境`,
-    '机制阶段与信任边界（架构级）',
-    '公开案例的影响与教训',
-    '对业务与个人的典型影响面',
-    '防御者应优先关注的信号与习惯',
+    `${zhTitles[attack.id] ?? attack.title}相关组件如何工作，失败落在哪条信任边界`,
+    '机制阶段推进时防御者能看到哪些日志与遥测',
+    '检测与缓解架构：控制点及其失效模式',
+    '公开案例如何对照影响与防御教训',
+    '把机理、信号与习惯映射到日常值守',
   ]
   if (depth?.objectives?.length) {
     return [...base.slice(0, 3), ...depth.objectives.slice(0, 2), base[4]]
@@ -164,8 +171,8 @@ function buildAttackSteps(attack: Attack): LessonStep[] {
     {
       id: 'meet',
       title: `认识${zh}`,
-      body: `${zh}（${attack.title}）\n\n${zhLine}\n\n英文要点：${attack.tagline}\n\n本课按「溯源 → 阶段 → 架构 → 案例 → 结构示意 → 影响 → 防御」展开，供信息安全本科教学使用。`,
-      insight: `课程编号 #${attack.number}。只讲机制、架构与影响，不提供可操作的攻击步骤。`,
+      body: `${zh}（${attack.title}）\n\n${zhLine}\n\n英文要点：${attack.tagline}\n\n本课按「机理 → 阶段与可见信号 → 架构 → 遥测 → 结构示意 → 检测架构 → 影响 → 防御」展开，面向信息安全本科，要求能讲清组件如何工作、失败落在何处。`,
+      insight: `课程编号 #${attack.number}。只讲机理、架构、遥测与影响，不提供可操作的攻击步骤。`,
       visualFocus: 'overview',
     },
     {
@@ -176,11 +183,19 @@ function buildAttackSteps(attack: Attack): LessonStep[] {
       visualFocus: 'overview',
     },
     {
+      id: 'internals',
+      title: '组件机理与失败点',
+      body: depth.internals,
+      insight: '先讲清协议 / 操作系统 / 应用组件的正常状态机，再指出失败落在哪条信任边界。',
+      visualFocus: 'mechanism',
+      codeAnatomy: depth.internalsAnatomy,
+    },
+    {
       id: 'stages',
-      title: '机制阶段',
-      body: `下列阶段描述因果链上的概念节点，用于课堂讨论与默写提纲——不是操作手册。\n\n对照英文摘要：${attack.mechanism}`,
+      title: '机制阶段与可见信号',
+      body: `下列阶段描述因果链上的概念节点，并给出防御者在该阶段可能看到的日志或遥测——不是操作手册。\n\n对照英文摘要：${attack.mechanism}`,
       stages: depth.stages,
-      insight: '能按阶段指出「哪条信任边界被越过」，比背诵黑话更重要。',
+      insight: '能按阶段指出「哪条信任边界被越过」以及「值守台会出现什么异常」，比背诵黑话更重要。',
       visualFocus: 'mechanism',
     },
     {
@@ -189,6 +204,14 @@ function buildAttackSteps(attack: Attack): LessonStep[] {
       body: '先辨认攻击方、受害方、防御方与资产，再沿边阅读「信任在何处被假设、又在何处被打破」。',
       architecture: depth.architecture,
       insight: '架构图回答「谁与谁交互」；阶段表回答「时间上怎样推进」。',
+      visualFocus: 'mechanism',
+    },
+    {
+      id: 'telemetry',
+      title: '防御者遥测',
+      body: '把现象翻译成可采集的信号：来源、指标、为何能区分故障与滥用。阈值因环境而异，课堂关注「看什么、为何看」。',
+      telemetry: depth.telemetry,
+      insight: '没有外送日志与基线，机理讲得再清楚也无法值守。',
       visualFocus: 'mechanism',
     },
     {
@@ -214,6 +237,14 @@ function buildAttackSteps(attack: Attack): LessonStep[] {
 
   steps.push(
     {
+      id: 'detect',
+      title: '检测与缓解架构',
+      body: `${depth.controlFailures}\n\n沿检测架构图阅读：预防、检测、响应、恢复各自落在哪一层，以及哪一层单独失效时整条链仍可能被穿过。`,
+      architecture: depth.detectArch,
+      insight: '控制点要画在信任边界上；只堆产品名不算架构。',
+      visualFocus: 'defend',
+    },
+    {
       id: 'impact',
       title: '影响面',
       body: `${depth.impactDeep}\n\n要点回顾：${attack.impact}`,
@@ -230,7 +261,7 @@ function buildAttackSteps(attack: Attack): LessonStep[] {
     {
       id: 'recap',
       title: '要点回顾',
-      body: `请用自己的话回答：\n1. ${zh} 的历史语境与定义是什么？\n2. 画出至少四个架构角色与一条被打破的信任边界。\n3. 举一个公开案例并说明其影响类型。\n4. 本周能先加固哪一条防御习惯？\n\n能向同学讲清机制阶段与架构，即完成本课。`,
+      body: `请用自己的话回答：\n1. ${zh} 依赖的组件正常时如何工作，失败落在哪条边界？\n2. 按阶段列出防御者可见信号。\n3. 画出检测/缓解架构，并指出一个控制失效模式。\n4. 举一个公开案例说明影响类型。\n\n能向同学讲清机理、遥测与检测架构，即完成本课。`,
       insight: '转述成功 = 学会；只会复读英文术语还不够。',
       visualFocus: 'overview',
     },
@@ -247,55 +278,80 @@ function buildIntroLesson(): Lesson {
     title: 'What is a cyberattack?',
     titleZh: '什么是网络攻击？',
     definition:
-      '以未授权方式破坏、窃取或滥用系统与数据的企图——本课从防御视角建立本科级阅读框架：溯源、阶段、架构、案例与习惯。',
-    durationMin: 14,
+      '以未授权方式破坏、窃取或滥用系统与数据的企图——本课建立本科阅读框架：组件如何工作、失败落在哪条信任边界、防御者看见什么信号、控制为何会失效。',
+    durationMin: 16,
     visual: 'intro',
     objectives: [
-      '网络攻击与「正常故障」的区别',
-      '用机密性 / 完整性 / 可用性（CIA）描述影响',
-      '常见攻击被如何归类（恶意软件、社工、网络、漏洞等）',
-      '机制阶段 + 信任边界架构的阅读法',
+      '把攻击读成信任边界上的状态跃迁，而不是名词表',
+      '用机密性 / 完整性 / 可用性描述影响',
+      '指出认证、授权、完整性、解析四类常见失败点',
+      '把阶段推进翻译成日志与遥测',
       '本课程地图：36 种常见模式 + 防御习惯',
-      '为何只学概念、不学利用配方',
+      '为何只学机理、架构与检测，不学利用配方',
     ],
     steps: [
       {
         id: 'meet',
         title: '认识网络攻击',
-        body: '每次攻击都在争夺同一类东西：计算时间、数据、身份凭证与信任关系。攻击者用不同手段逼近这些目标；防守者则用分层控制抬高代价并缩短发现—恢复时间。\n\n本科视角：把「事件」同时读成技术失败与流程/信任失败，而不是只记恶意软件名字。',
-        insight: 'Windows、macOS、Linux、云与移动端都会成为目标——模式往往跨平台复用。',
+        body: '每次攻击都在争夺同一类东西：计算时间、数据、身份凭证与信任关系。系统平时靠一组状态机运转：加载器决定执行谁，身份提供者决定会话签发给谁，解析器决定一段输入是数据还是指令，网络协议决定「声称的地址」是否被当真。攻击很少发明新物理定律，更多是让这些状态机在错误的输入或错误的信任假设下继续往前走。\n\n本科视角：先画出正常路径，再指出哪一条「本应可信」的假设被打破。名字只是索引。',
+        insight: 'Windows、macOS、Linux、云与移动端都会成为目标——模式往往跨平台复用，因为信任边界的形状相似。',
         visualFocus: 'overview',
       },
       {
         id: 'origin',
         title: '威胁演进简史',
-        body: '从早期自复制实验与邮件蠕虫，到犯罪产业化（勒索即服务、钓鱼套件）、再到供应链与云身份成为主战场——工具在变，争抢的资产类型相对稳定：会话、密钥、数据与可用性。\n\n公开事件（Morris、ILOVEYOU、WannaCry、SolarWinds 等）是对照「影响尺度」的教材，不是操作指南。',
-        insight: '历史帮助建立直觉：今天的「新」攻击常是旧模式在新信任边界上的重放。',
+        body: '从早期自复制实验与邮件蠕虫，到犯罪产业化（勒索即服务、钓鱼套件）、再到供应链与云身份成为主战场——工具在变，被打破的边界类型相对稳定：执行完整性、身份会话、解析边界、路径信任与供应商信任。\n\n公开事件（Morris、ILOVEYOU、WannaCry、SolarWinds 等）用来对照影响尺度与当时缺失的控制，不是操作指南。',
+        insight: '今天的「新」攻击常是旧模式在新信任边界上的重放：会话、更新通道、云身份。',
         visualFocus: 'overview',
         examples: [
-          { name: 'Morris Worm', year: '1988', summary: '早期蠕虫因扩散过快造成大规模中断，催生正式事件响应机制。' },
-          { name: 'WannaCry', year: '2017', summary: '蠕虫式勒索展示补丁窗口与平坦网络的代价。' },
-          { name: 'SolarWinds', year: '2020', summary: '供应链信任被滥用，说明「已签名更新」仍需检测与分段。' },
+          { name: 'Morris Worm', year: '1988', summary: '扩散过快造成大规模中断，催生正式事件响应与「可用性也是安全属性」。' },
+          { name: 'WannaCry', year: '2017', summary: '补丁窗口叠加平坦网络，蠕虫式勒索把暴露面变成全域事件。' },
+          { name: 'SolarWinds', year: '2020', summary: '客户侧签名验证通过，构建侧信任失败，说明签名不是行为证明。' },
         ],
       },
       {
-        id: 'layers',
-        title: '攻击落在哪一层',
-        body: '有的攻击落在程序（恶意软件），有的落在人（钓鱼与借口），有的落在链路（中间人、拒绝服务），有的落在软件弱点（注入、跨站），有的落在身份与供应链。同一事件常跨越多层——分类是地图图例，不是互斥抽屉。',
-        insight: '作业建议：给新闻事件同时打上 1–2 个类别标签并说明理由。',
+        id: 'internals',
+        title: '四类常见失败点',
+        body: '后续 36 课会反复碰到同一组组件。执行边界：加载器与应用控制默认「用户打开或签名有效即可运行」，完整性被改写或未声明组件落地时，这条假设失效。身份边界：校验秘密或出示会话之后，系统把请求当成该主体；秘密可被猜、会话可被复制、流程可被豁免。解析边界：查询、标记语言与反序列化若把外部字节送进指令位置，数据与指令的区分消失。路径与名字边界：IP、ARP、DNS 与证书各自证明不同的事情，混用就会把可伪造字段当成身份。\n\n检测的共同前提是：这些状态机的裁决结果必须离开主机、进入可保留的日志。没有外送的「本机看起来正常」，在观察通道被污染时没有证明力。',
+        insight: '先问「这个组件正常时检查什么」，再问「攻击让它少检查了哪一项」。',
+        visualFocus: 'mechanism',
+        codeAnatomy: {
+          caption: '把事件翻译成边界问题（教学）',
+          language: 'pseudo',
+          snippet: `ask: which_state_machine_advanced?\n# loader / idp_session / parser / name_or_path / vendor_update\nask: which_check_was_skipped_or_spoofed?\nask: which_log_should_have_recorded_the_decision?\n# If no log left the host, detection architecture is incomplete`,
+          notes: '用问题清单读新闻，不把新闻还原成操作步骤。',
+        },
+      },
+      {
+        id: 'stages',
+        title: '机制阶段与可见信号',
+        body: '一次事件可以按因果切开，但每一段都应对应防御者可能看见的东西。阶段表不是操作手册，而是值守地图：入口类别、边界被越过、权限或影响扩大、响应与恢复。',
+        insight: '能说出「这一阶段日志里应出现什么」比背诵黑话更接近本科要求。',
         visualFocus: 'mechanism',
         stages: [
-          { name: '资产与动因', detail: '攻击者要什么：钱、数据、停机、情报？' },
-          { name: '入口类别', detail: '邮件、暴露面、供应链、内部人员……只记类别。' },
-          { name: '信任边界', detail: '哪一个「本应可信」的假设被打破？' },
-          { name: '影响类型', detail: 'CIA 哪些受损？是否有连锁？' },
-          { name: '防御控制', detail: '预防、检测、响应、恢复各有什么杠杆？' },
+          { name: '资产与入口', detail: '目标是数据、身份、可用性还是情报？入口落在邮件、暴露面、供应链还是内部权限？', defenderSees: '暴露面清单、邮件网关、供应商通告。' },
+          { name: '信任假设被打破', detail: '执行、身份、解析或路径中的哪一条检查没有按设计发生？', defenderSees: '完整性漂移、异常认证、解析错误、证书告警。' },
+          { name: '影响扩大', detail: '从单点走到共享存储、特权身份或平坦网络。', defenderSees: '东西向流量、特权登录、批量数据访问。' },
+          { name: '发现与恢复', detail: '控制是否缩短了发现时间，备份与身份轮换是否事先成立。', defenderSees: '告警延迟、恢复演练记录、会话吊销是否完成。' },
+        ],
+      },
+      {
+        id: 'telemetry',
+        title: '防御者最少要有的遥测',
+        body: '没有基线就没有异常。本科值守至少要能回答：谁登录了、什么被执行了、数据被谁读了、主机在跟谁说话、补丁与配置是否偏离。阈值因环境而异，课堂关注「看什么、为何看」。',
+        insight: '控制可以失败；若连裁决日志都没有，失败会保持安静。',
+        visualFocus: 'mechanism',
+        telemetry: [
+          { source: '身份提供者', indicator: '失败簇、新设备成功、MFA 被重置', why: '身份边界的裁决必须可审计。' },
+          { source: '终端 / EDR', indicator: '异常父子进程、首次执行罕见发布者、代理失联', why: '执行边界与观察通道是否还在。' },
+          { source: '应用与数据库审计', indicator: '动态查询热点、异常读取体积、未授权对象', why: '解析与数据边界。' },
+          { source: '网络 / 代理 / DNS', indicator: '罕见目的地、解析结果突变、东西向管理协议', why: '路径与扩散。' },
         ],
       },
       {
         id: 'read',
-        title: '五段阅读法',
-        body: '本课程每一攻击课按：溯源 → 机制阶段 → 架构（信任边界）→ 公开案例 →（可选）结构示意 → 影响 → 防御习惯。\n\n机制回答「大致怎样发生」，架构回答「谁与谁」、案例回答「坏到什么量级」，洞见回答「先加固什么」。',
+        title: '每课怎么读',
+        body: '每一攻击课按：溯源 → 组件机理与失败点 → 阶段与可见信号 → 架构 → 遥测 → 案例 → 结构示意 → 检测与缓解架构 → 影响 → 防御。\n\n机理回答「组件正常时如何工作、失败落在何处」；阶段回答「值守看见什么」；检测架构回答「哪一层控制单独失效时整条链仍可能被穿过」。',
         insight: '若某段文字开始像操作步骤或可复制利用，请立刻停下——本站刻意不含配方。',
         visualFocus: 'impact',
         architecture: {
@@ -316,17 +372,40 @@ function buildIntroLesson(): Lesson {
         },
       },
       {
+        id: 'detect',
+        title: '检测与缓解是架构问题',
+        body: '预防降低入口成功率，检测缩短发现时间，响应切断会话与路径，恢复依赖事先成立的备份与身份轮换。任何一层都可以单独失效：只有意识培训没有 MFA；只有签名校验没有更新后行为观察；只有本机杀毒没有外送日志。\n\n后面防御课会把习惯画回这些层。现在先记住：控制点要落在信任边界上，并写明失效模式。',
+        insight: '只堆产品名不算架构；要能指出「这一层没了，下一层靠什么看见」。',
+        visualFocus: 'defend',
+        architecture: {
+          caption: '预防、检测、响应、恢复',
+          nodes: [
+            { id: 'prev', label: '预防（身份/补丁/编码）', role: 'defender' },
+            { id: 'det', label: '检测（日志外送）', role: 'defender' },
+            { id: 'rsp', label: '响应（隔离/吊销）', role: 'defender' },
+            { id: 'rec', label: '恢复（不可变备份）', role: 'defender' },
+            { id: 'tb', label: '综合信任边界', role: 'boundary' },
+          ],
+          edges: [
+            { from: 'prev', to: 'tb', label: '减少越过' },
+            { from: 'det', to: 'tb', label: '越过仍可见' },
+            { from: 'rsp', to: 'tb', label: '切断持续' },
+            { from: 'rec', to: 'tb', label: '限制停机' },
+          ],
+        },
+      },
+      {
         id: 'map',
         title: '课程地图',
-        body: '后续章节覆盖 Huntress 归纳的 36 种常见网络攻击类型，按恶意软件、社会工程、网络、漏洞利用与其他模式组织，最后以防御习惯收束。左侧目录跟踪章节；右侧清单跟踪目标；底部步骤条在课内前进。',
-        insight: '建议学习顺序：先恶意软件与社工，再网络与漏洞，最后身份/供应链；也可按作业主题跳读。',
+        body: '后续章节覆盖 Huntress 归纳的 36 种常见网络攻击类型，按恶意软件、社会工程、网络、漏洞利用与其他模式组织，最后以防御习惯收束。其他模式章（暴力、喷洒、撞库、后门、间谍、内部、泄露、水坑、供应链）按与恶意软件、网络章相同的机理深度展开。左侧目录跟踪章节；右侧清单跟踪目标。',
+        insight: '建议顺序：先恶意软件与社工，再网络与漏洞，最后身份/供应链；也可按作业主题跳读。',
         visualFocus: 'overview',
       },
       {
         id: 'ethos',
         title: '学习边界与职业伦理',
-        body: '内容用于安全意识、防御工程与事件理解。我们描述原理、架构与后果，不提供漏洞利用代码、命令序列、绕过指南或武器化脚本。\n\n在实验课使用授权靶场时，仍应遵守学校与法律要求；把课堂技能默认用在防护、检测与响应岗位叙事中。',
-        insight: '教育目标：更快识别风险叙事，选择可落地的防护与检测习惯，并能向非技术同事讲清影响。',
+        body: '内容用于安全意识、防御工程与事件理解。我们描述原理、架构、遥测与后果，不提供漏洞利用代码、命令序列、绕过指南或武器化脚本。\n\n在实验课使用授权靶场时，仍应遵守学校与法律要求；把课堂技能默认用在防护、检测与响应岗位叙事中。',
+        insight: '教育目标：能讲清组件失败点、可见信号与控制失效，并能向非技术同事说明影响。',
         visualFocus: 'defend',
       },
     ],
@@ -340,11 +419,12 @@ function buildDefendLesson(startIndex: number): Lesson {
     globalIndex: startIndex,
     title: 'Defense habits',
     titleZh: '防御是一套习惯',
-    definition: '把 36 种模式收束为可重复的防护栈：人、身份、补丁、可见性与韧性——并会画对照架构。',
-    durationMin: 16,
+    definition: '把 36 种模式收束为可重复的防护栈：人、身份、补丁、可见性与韧性——并写明每层控制的失效模式与应留下的遥测。',
+    durationMin: 18,
     visual: 'defend',
     objectives: [
       ...defenseTips.map((t) => t.title),
+      '指出每层控制单独失效时攻击如何继续',
       '用架构图把控制映射回信任边界',
       '写出本周可验证的一条改进',
     ],
@@ -352,8 +432,8 @@ function buildDefendLesson(startIndex: number): Lesson {
       {
         id: 'stack',
         title: '防御是堆栈',
-        body: '没有单一开关能挡住全部 36 种模式。有效防护是多层控制的组合：降低入口成功率，缩短发现时间，并保证出事仍可恢复。把前面每课的「防御洞见」看成同一堆栈上的不同层，而不是互不相关的清单。',
-        insight: 'Huntress 等从业者强调习惯与可见性，而不是口号。',
+        body: '没有单一开关能挡住全部 36 种模式。有效防护是多层控制：降低入口成功率，缩短发现时间，并保证出事仍可恢复。前面每课的检测架构都是同一堆栈在不同边界上的投影。读堆栈时同时问失效模式：人员培训不能代替 MFA；MFA 若可被帮助台单独关闭仍会失败；补丁若无库存无法部署；EDR 若可被致盲则可见性消失；备份若可被同一管理员改写则恢复不成立。',
+        insight: '控制点要画在信任边界上，并预先写好「这一层没了怎么办」。',
         visualFocus: 'overview',
         architecture: {
           caption: '防御堆栈与攻击面的对照',
@@ -376,45 +456,119 @@ function buildDefendLesson(startIndex: number): Lesson {
           ],
         },
       },
-      ...defenseTips.map(
-        (tip, i): LessonStep => ({
-          id: tip.title.toLowerCase(),
-          title: tip.title,
-          body:
-            tip.body +
-            (i === 4
-              ? '\n\n韧性不只是「有备份」，而是：离线/不可变、定期恢复演练、密钥与身份在恢复后轮换。'
-              : ''),
-          insight:
-            i === 0
-              ? '从「人」开始：许多入侵仍靠紧迫感与信任骗过第一道关。'
-              : i === 1
-                ? '身份层挡住填充、喷洒与会话偷窃的廉价成功。'
-                : i === 2
-                  ? '补丁与配置管理直接压缩蠕虫与漏洞利用窗口。'
-                  : i === 3
-                    ? '没有外送日志与端点信号，rootkit 与横向移动会变「安静」。'
-                    : '勒索与破坏类事件最终考的是恢复是否真实可演练。',
-          visualFocus: i % 2 === 0 ? 'mechanism' : 'defend',
-        }),
-      ),
+      {
+        id: 'internals',
+        title: '控制如何接到状态机上',
+        body: '人员与流程接在「人是否把秘密或批准交给对方」这一决策点，失败模式是流程可被紧急叙事豁免。身份控制接在 IdP 签发会话之前，失败模式是遗留协议、可复制会话、帮助台旁路。补丁与配置接在解析器、驱动与暴露面，失败模式是没有组件库存或管理面直出公网。可见性接在所有裁决之后：认证、执行、数据读取必须外送。韧性接在恢复平面：备份的写权限必须与生产管理员分离。\n\n本科作业应能把任意一课的攻击，映射到「它试图让哪一层少做一次检查」。',
+        insight: '习惯口号要翻译成状态机上的检查点，否则无法设计检测。',
+        visualFocus: 'mechanism',
+        codeAnatomy: {
+          caption: '控制 → 检查点 → 失效（教学）',
+          language: 'text',
+          snippet: `people  -> decision_not_waived_by_urgency     fail: CEO-said override\nidentity-> session_requires_phishing_resistant_mfa fail: helpdesk_can_reset_alone\npatch   -> inventory_then_sla                 fail: unknown_component\nvisibility -> logs_leave_host                 fail: agent_silenced_and_local_only\nresilience -> restore_tested_and_immutable    fail: backup_writable_by_prod_admin`,
+          notes: '每层都有可陈述的失效模式。',
+        },
+      },
+      {
+        id: 'people',
+        title: 'People',
+        body: `${defenseTips[0].body}\n\n机理上，社会工程绕过的是显示层判断与口头核验，而不是密码学。有效的人员控制包含：带外核实、报告通道、帮助台标准脚本、财务双人复核，以及「紧急不能豁免」。失效模式：只做年度宣讲、用户转发原信、来电显示被当成身份。`,
+        insight: '从「人」开始：许多入侵仍靠紧迫感与信任骗过第一道关，但人不是唯一控制。',
+        visualFocus: 'mechanism',
+        telemetry: [
+          { source: '报告通道', indicator: '用户报告量与网关漏报', why: '人是传感器，但需要通道。' },
+          { source: '帮助台', indicator: '未回调的特权重置', why: '口头核验是否被执行。' },
+          { source: '财务系统', indicator: '审批被紧急豁免', why: '流程边界是否还在。' },
+        ],
+      },
+      {
+        id: 'identity',
+        title: 'Identity',
+        body: `${defenseTips[1].body}\n\n身份状态机在秘密正确或会话有效时签发令牌。喷洒、填充与会话偷窃都利用「正确即可」。抗钓鱼 MFA、唯一口令、泄漏口令拒绝、短寿命会话与权限变更后的吊销，分别堵住不同廉价路径。失效模式：服务账户豁免、遗留协议、改密不吊销旧会话。`,
+        insight: '身份层挡住填充、喷洒与会话偷窃的廉价成功。',
+        visualFocus: 'defend',
+        telemetry: [
+          { source: 'IdP', indicator: '租户级失败用户数 vs 单账户锁定', why: '区分喷洒与暴力。' },
+          { source: 'IdP', indicator: '新设备复用旧会话', why: '会话层重放。' },
+          { source: '条件访问', indicator: '遗留协议登录', why: '现代挑战被绕过。' },
+        ],
+      },
+      {
+        id: 'patching',
+        title: 'Patching',
+        body: `${defenseTips[2].body}\n\n补丁压缩的是缺陷窗口，配置压缩的是暴露面与默认信任。零日窗口内没有补丁，库存、最小权限与行为检测仍然有效。失效模式：通告来了不知道谁在跑该组件；浏览器长期不更新；管理面直出公网。`,
+        insight: '补丁与配置管理直接压缩蠕虫与漏洞利用窗口。',
+        visualFocus: 'mechanism',
+        telemetry: [
+          { source: '资产 / SBOM', indicator: '组件版本与暴露标记', why: '没有库存就没有窗口管理。' },
+          { source: '补丁系统', indicator: '发布后仍未部署的主机', why: '滞后窗口。' },
+          { source: '暴露面扫描', indicator: '管理协议对公网开放', why: '配置边界。' },
+        ],
+      },
+      {
+        id: 'visibility',
+        title: 'Visibility',
+        body: `${defenseTips[3].body}\n\n可见性的机理是：裁决日志离开可能失陷的主机，并保留到足以覆盖驻留时间。Rootkit 攻击的就是观察通道；间谍活动赌的是日志只留几天。失效模式：代理可被本地管理员关闭、日志只存本机、没有身份与数据访问审计。`,
+        insight: '没有外送日志与端点信号，rootkit 与横向移动会变「安静」。',
+        visualFocus: 'defend',
+        telemetry: [
+          { source: 'EDR 健康', indicator: '代理失联', why: '观察通道是否被争夺。' },
+          { source: 'SIEM', indicator: '关键源超过保留期才开始调查', why: '驻留超过保留则无法还原。' },
+          { source: '数据审计', indicator: '读取未记录', why: '泄露事件无法证明范围。' },
+        ],
+      },
+      {
+        id: 'resilience',
+        title: 'Resilience',
+        body: `${defenseTips[4].body}\n\n韧性不只是「有备份」，而是：离线或不可变、定期恢复演练、密钥与身份在恢复后轮换。勒索的失败点常常是恢复平面对失陷管理员可写。失效模式：从未做恢复演练、备份与生产同一权限域、恢复后旧会话与旧密钥仍有效。`,
+        insight: '勒索与破坏类事件最终考的是恢复是否真实可演练。',
+        visualFocus: 'mechanism',
+        telemetry: [
+          { source: '备份控制台', indicator: '仓库被生产账户删除或改写', why: '恢复平面没有独立边界。' },
+          { source: '演练记录', indicator: '恢复点年龄与实际可恢复性', why: '未演练的备份只是假设。' },
+          { source: '身份', indicator: '恢复后未轮换的特权秘密', why: '入口可能仍在。' },
+        ],
+      },
+      {
+        id: 'detect',
+        title: '失效模式对照',
+        body: '把 36 课收成一张检查表：每一层控制都写出「单独失效时，哪类攻击会重新变得廉价」。人员层失效，钓鱼与借口重新便宜；身份层失效，填充与喷洒重新便宜；补丁层失效，蠕虫与已知缺陷重新便宜；可见性失效，后门、rootkit 与间谍重新安静；韧性失效，勒索与破坏重新变成停业。\n\n检测架构的任务不是宣称「已部署某产品」，而是证明这些失效模式会被另一层看见。',
+        insight: '能指出失效模式，才算把习惯读成架构。',
+        visualFocus: 'defend',
+        architecture: {
+          caption: '一层失效时，下一层必须看见',
+          nodes: [
+            { id: 'p', label: '人员失效', role: 'boundary' },
+            { id: 'i', label: '身份层接住', role: 'defender' },
+            { id: 'v', label: '可见性接住', role: 'defender' },
+            { id: 'r', label: '韧性接住', role: 'defender' },
+            { id: 'att', label: '廉价路径', role: 'attacker' },
+          ],
+          edges: [
+            { from: 'att', to: 'p', label: '社工成功' },
+            { from: 'p', to: 'i', label: 'MFA / 吊销仍应拦住会话滥用' },
+            { from: 'i', to: 'v', label: '异常登录仍应告警' },
+            { from: 'v', to: 'r', label: '发现后仍能恢复' },
+          ],
+        },
+      },
       {
         id: 'examples',
         title: '对照案例（防御视角）',
-        body: '用已学模式反着读事件：哪个习惯本可降损？把人员、身份、补丁、可见性与韧性逐条对照案例，写出「若早有控制 X，影响会从 Y 降到 Z」。',
+        body: '用已学模式反着读事件：哪个习惯本可降损？把人员、身份、补丁、可见性与韧性逐条对照案例，写出「若早有控制 X，影响会从 Y 降到 Z」，并指出当时是哪一层失效。',
         examples: [
-          { name: 'WannaCry / 补丁窗口', year: '2017', summary: '暴露「补丁 + 分段」同时缺失时的蠕虫税。' },
-          { name: '大规模钓鱼与凭证复用', year: '多年', summary: '说明人员意识必须与 MFA / 密码管理器绑定才有牙齿。' },
-          { name: '供应链与可见性', year: '2020+', summary: '仅靠边界防火墙不够，需要检测到异常更新行为与身份异常。' },
+          { name: 'WannaCry / 补丁窗口', year: '2017', summary: '补丁滞后叠加平坦网络；韧性若未分段，恢复面一起受损。' },
+          { name: '大规模钓鱼与凭证复用', year: '多年', summary: '人员意识必须与 MFA、唯一口令绑定，否则秘密交出后没有下一层。' },
+          { name: '供应链与可见性', year: '2020+', summary: '签名验证通过后，仍需更新后行为与身份异常检测。' },
         ],
-        insight: '复盘句式：若我们早有 X 控制，影响会从 Y 降到 Z。',
+        insight: '复盘句式：若我们早有 X 控制，影响会从 Y 降到 Z；当时失效的是哪一层。',
         visualFocus: 'impact',
       },
       {
         id: 'close',
         title: '继续练习',
-        body: '回到目录，挑一类你最陌生的攻击重走「阶段 + 架构」两步。交作业时附：一张信任边界草图、一个公开案例影响摘要、一条本周可验证的防护动作（例如启用 MFA、检查备份恢复点、清理浏览器扩展）。',
-        insight: '复习比刷完更重要：能转述机制与架构，才算真正学会。',
+        body: '回到目录，挑一类你最陌生的攻击，重走「机理 → 阶段与可见信号 → 检测架构」。交作业时附：一张信任边界草图、该阶段的两条遥测、一个控制失效模式、一个公开案例影响摘要，以及一条本周可验证的防护动作。',
+        insight: '能转述机理、信号与失效模式，才算真正学会。',
         visualFocus: 'overview',
       },
     ],
@@ -430,7 +584,7 @@ function lessonFromAttack(attack: Attack, globalIndex: number): Lesson {
     title: attack.title,
     titleZh,
     definition: attack.tagline,
-    durationMin: 12,
+    durationMin: 18,
     visual: attack.visual,
     attackNumber: attack.number,
     objectives: attackObjectives(attack),
