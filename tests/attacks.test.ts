@@ -9,6 +9,7 @@ import {
   totalStepCount,
 } from '../src/data/course.ts'
 import { allDepthIds, getAttackDepth } from '../src/data/depth/index.ts'
+import { allCareerIds, getCareerDepth } from '../src/data/career/index.ts'
 
 test('covers all 36 Huntress attack types', () => {
   assert.equal(allAttackCount(), 36)
@@ -120,9 +121,17 @@ test('every attack lesson has unique undergraduate depth blocks', () => {
       'detect',
       'impact',
       'defend',
+      'prereq',
+      'analyst',
+      'ir',
+      'lab',
+      'roles',
+      'interview',
     ]) {
       assert.ok(ids.has(need), `${lesson.slug} missing ${need}`)
     }
+    assert.ok(lesson.definitionZh.length > 8, `${lesson.slug} definitionZh`)
+    assert.equal(/^[A-Za-z][A-Za-z0-9 +/()-]*$/.test(lesson.steps.find((s) => s.id === 'defend')?.title ?? ''), false)
     const internalsStep = lesson.steps.find((s) => s.id === 'internals')
     assert.ok((internalsStep?.body.length ?? 0) > 140, `${lesson.slug} internals body`)
     const stageStep = lesson.steps.find((s) => s.id === 'stages')
@@ -139,6 +148,46 @@ test('every attack lesson has unique undergraduate depth blocks', () => {
     assert.ok(detectStep?.architecture, `${lesson.slug} detect arch`)
     const exStep = lesson.steps.find((s) => s.id === 'examples')
     assert.ok((exStep?.examples?.length ?? 0) >= 3, lesson.slug)
+    const prereq = lesson.steps.find((s) => s.id === 'prereq')
+    assert.ok((prereq?.prerequisites?.length ?? 0) >= 4, `${lesson.slug} prereq`)
+    const analyst = lesson.steps.find((s) => s.id === 'analyst')
+    assert.ok((analyst?.analyst?.artifacts.length ?? 0) >= 3, `${lesson.slug} analyst artifacts`)
+    assert.ok((analyst?.analyst?.triage.length ?? 0) >= 3, `${lesson.slug} triage`)
+    const ir = lesson.steps.find((s) => s.id === 'ir')
+    assert.deepEqual(
+      ir?.irWorkflow?.map((p) => p.phase),
+      ['detect', 'contain', 'eradicate', 'recover'],
+      `${lesson.slug} ir phases`,
+    )
+    const lab = lesson.steps.find((s) => s.id === 'lab')
+    assert.ok((lab?.lab?.tasks.length ?? 0) >= 3, `${lesson.slug} lab tasks`)
+    const roles = lesson.steps.find((s) => s.id === 'roles')
+    assert.ok(roles?.roles?.soc && roles.roles.ir && roles.roles.appsec, `${lesson.slug} roles`)
+    const interview = lesson.steps.find((s) => s.id === 'interview')
+    assert.ok((interview?.interview?.length ?? 0) >= 2, `${lesson.slug} interview`)
+  }
+})
+
+test('every attack has job-skill career depth', () => {
+  const attackIds = chapters.flatMap((c) => c.attacks.map((a) => a.id))
+  assert.equal(allCareerIds().length, 36)
+  for (const id of attackIds) {
+    const career = getCareerDepth(id)
+    assert.ok(career, id)
+    assert.ok(career!.prerequisites.length >= 4, `${id} prerequisites`)
+    const prereqBlob = career!.prerequisites.map((p) => `${p.topic} ${p.why}`).join(' ')
+    assert.ok(
+      /TCP\/IP|DNS|TLS|进程|内存|身份|认证|会话|操作系统/.test(prereqBlob),
+      `${id} stack prerequisite`,
+    )
+    assert.ok(career!.analyst.howToRead.length > 40, `${id} howToRead`)
+    assert.ok(career!.analyst.falsePositives.length > 20, `${id} falsePositives`)
+    assert.equal(career!.irWorkflow.length, 4, `${id} ir`)
+    assert.ok(career!.lab.techniqueMap.length > 10, `${id} techniqueMap`)
+    assert.ok(career!.interview.length >= 2, `${id} interview`)
+    for (const item of career!.interview) {
+      assert.ok(item.expected.length > 36, `${id} expected depth`)
+    }
   }
 })
 
@@ -152,6 +201,19 @@ test('depth content stays educational (no recipe keywords)', () => {
         ...(step.stages?.map((s) => `${s.name} ${s.detail} ${s.defenderSees ?? ''}`) ?? []),
         ...(step.examples?.map((e) => `${e.name} ${e.summary}`) ?? []),
         ...(step.telemetry?.map((t) => `${t.source} ${t.indicator} ${t.why}`) ?? []),
+        ...(step.prerequisites?.map((p) => `${p.topic} ${p.why}`) ?? []),
+        step.analyst?.howToRead ?? '',
+        step.analyst?.falsePositives ?? '',
+        ...(step.analyst?.artifacts ?? []),
+        ...(step.analyst?.triage ?? []),
+        step.analyst?.sample.snippet ?? '',
+        ...(step.irWorkflow?.map((p) => `${p.action} ${p.evidence}`) ?? []),
+        step.lab?.brief ?? '',
+        step.lab?.techniqueMap ?? '',
+        step.lab?.sample.snippet ?? '',
+        ...(step.lab?.tasks ?? []),
+        step.roles ? `${step.roles.soc} ${step.roles.ir} ${step.roles.appsec}` : '',
+        ...(step.interview?.map((i) => `${i.prompt} ${i.expected}`) ?? []),
         step.architecture?.caption ?? '',
         step.codeAnatomy?.snippet ?? '',
         step.codeAnatomy?.notes ?? '',
@@ -173,6 +235,11 @@ test('intro and defend lessons include internals, telemetry, and detection depth
   assert.ok(intro.steps.some((s) => (s.stages?.length ?? 0) >= 4))
   assert.ok(intro.steps.some((s) => (s.telemetry?.length ?? 0) >= 4))
   assert.ok(intro.steps.some((s) => s.id === 'detect' && s.architecture))
+  assert.ok(intro.steps.some((s) => s.id === 'prereq' && (s.prerequisites?.length ?? 0) >= 4))
+  assert.ok(intro.steps.some((s) => s.id === 'ir' && (s.irWorkflow?.length ?? 0) === 4))
+  assert.ok(intro.steps.some((s) => s.id === 'roles' && s.roles))
+  assert.ok(intro.steps.some((s) => s.id === 'interview' && (s.interview?.length ?? 0) >= 2))
+  assert.ok(intro.definitionZh.includes('信任边界'))
 
   const defend = getLesson('defense-habits')!
   assert.ok(defend.steps.some((s) => s.id === 'internals' && s.body.length > 140))
@@ -180,6 +247,17 @@ test('intro and defend lessons include internals, telemetry, and detection depth
   assert.ok(defend.steps.some((s) => s.examples?.length))
   assert.ok(defend.steps.filter((s) => (s.telemetry?.length ?? 0) >= 3).length >= 4)
   assert.ok(defend.steps.some((s) => s.id === 'detect' && s.architecture))
+  assert.ok(defend.steps.some((s) => s.id === 'people' && s.title === '人员与流程'))
+  assert.ok(defend.steps.some((s) => s.id === 'identity' && s.title === '身份'))
+  assert.ok(defend.steps.some((s) => s.id === 'lab' && s.lab))
+  assert.ok(defend.steps.some((s) => s.id === 'interview' && (s.interview?.length ?? 0) >= 2))
+})
+
+test('chinese mode titles are not leftover english habit names', () => {
+  const defend = getLesson('defense-habits')!
+  for (const step of defend.steps) {
+    assert.equal(['People', 'Identity', 'Patching', 'Visibility', 'Resilience'].includes(step.title), false, step.title)
+  }
 })
 
 test('other chapter matches malware depth floors', () => {

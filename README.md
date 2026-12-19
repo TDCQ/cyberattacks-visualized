@@ -6,6 +6,8 @@ Content covers the cyberattack categories in [Huntress — The 36 Most Common Cy
 
 High-level mechanisms and impacts only — defensive framing. No exploit recipes, payloads, commands, or actionable attack procedures.
 
+Each attack lesson also carries job-skill blocks: applied prerequisites (TCP/IP, DNS, TLS, OS process/memory, identity), analyst triage of sanitized logs, detect → contain → eradicate → recover, a defender lab, SOC / IR / AppSec role mapping, and interview prompts with expected depth. This course still does not replace network/OS coursework, SIEM lab time, authorized ranges, or internships.
+
 ## Run locally
 
 ```bash
